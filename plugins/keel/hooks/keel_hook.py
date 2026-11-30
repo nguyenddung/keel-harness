@@ -53,6 +53,27 @@ def _summary_for_audit(payload: dict, cfg: dict) -> dict:
     return {"tool": tool, "detail": detail}
 
 
+def _secret_findings(root, command: str) -> list:
+    """Refuse a commit or push that would record a high-confidence secret."""
+    calls = [(s, a) for s, a in gr.git_calls(command) if s in ("commit", "push")]
+    if not calls:
+        return []
+    try:
+        import secret_scan as ss
+        hits = []
+        for sub, args in calls:
+            hits += ss.scan_commit(root, gr.commits_all(args)) if sub == "commit" \
+                else ss.scan_range(root, "HEAD")
+    except Exception:  # noqa: BLE001 - a scanner bug must not block work
+        return []
+    if not hits:
+        return []
+    return [gr.Finding(gr.DENY, "secret-in-diff",
+                       f"Chặn: có secret trong thay đổi sắp commit/push: {ss.describe(hits)}. "
+                       "Chuyển nó ra biến môi trường/secret store và gỡ khỏi commit. Nếu chắc là giả, "
+                       "thêm `keel:allow-secret` vào dòng đó.")]
+
+
 def pre_bash(payload: dict) -> int:
     command = str((payload.get("tool_input") or {}).get("command", ""))
     cwd = payload.get("cwd") or "."
@@ -66,12 +87,14 @@ def pre_bash(payload: dict) -> int:
     mode, mode_src = kl.gate_mode_for(cfg, branch)
     # Claude may never switch Keel's oversight off by itself: that rule holds even
     # when the master switch or the guard is off.
-    self_protect = [f for f in findings if f.rule == gr.SELF_DISABLE_RULE]
+    self_protect = [f for f in findings if f.rule in gr.SELF_PROTECT_RULES]
     if not cfg.get("enabled", True):
         findings = self_protect
     elif not cfg.get("guard", {}).get("enabled", True):
         findings = [f for f in findings if f.level == gr.GATE or f in self_protect]
 
+    if root and cfg.get("enabled", True) and cfg.get("guard", {}).get("enabled", True):
+        findings.extend(_secret_findings(root, command))
     if root and cfg.get("enabled", True) and mode != "off" \
             and gr.is_ship_command(findings, command):
         ok, msg = kl.evidence_verdict(root)
@@ -101,25 +124,57 @@ def pre_bash(payload: dict) -> int:
     return 0
 
 
+# Substrings a pre-edit payload must contain for any rule below to apply (fast path).
+EDIT_MARKERS = ("config.json", "evidence", ".claude", ".git", ".ssh", "bashrc", "zshrc", "zshenv",
+                "zprofile", "bash_profile", "bash_login", "/.profile")
+SHELL_RC = {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".zshenv", ".bash_login"}
+
+
+def _edit_verdict(path) -> tuple:
+    """(decision, rule, reason) for a file Claude is about to write, or (None, None, None)."""
+    parts = path.parts
+    for i in range(len(parts) - 1):
+        if parts[i] == kl.KEEL_DIR and parts[i + 1] == "evidence":
+            return ("deny", "evidence-tamper",
+                    "[keel] Chỉ `keel evidence record` được ghi .keel/evidence (ship gate tin vào nó). "
+                    "Chạy test qua: keel evidence record -- <lệnh test>")
+    if path == kl.user_config_path().expanduser().resolve() or \
+            (path.name == "config.json" and path.parent.name == kl.KEEL_DIR):
+        return ("ask", "keel-config-edit",
+                f"[keel] Claude muốn sửa file cấu hình Keel ({path}). Bạn duyệt thì mới sửa.")
+    if path.parent.name == ".claude" and path.name.startswith("settings") and path.suffix == ".json":
+        return ("ask", "claude-settings-edit",
+                f"[keel] Claude muốn sửa {path}: file này quyết định quyền và hook của Claude "
+                "(có thể tự nới quyền). Bạn duyệt thì mới sửa.")
+    if ".git" in parts[:-1]:
+        return ("ask", "git-internals-edit",
+                f"[keel] Claude muốn sửa bên trong .git ({path}): hook git chạy mọi lệnh git của bạn. "
+                "Bạn duyệt thì mới sửa.")
+    home = Path.home().resolve()
+    if ".ssh" in parts[:-1] or (path.parent == home and path.name in SHELL_RC):
+        return ("ask", "user-env-edit",
+                f"[keel] Claude muốn sửa {path} (SSH hoặc shell khởi động: ảnh hưởng ngoài repo). "
+                "Bạn duyệt thì mới sửa.")
+    return (None, None, None)
+
+
 def pre_edit(payload: dict) -> int:
-    """Ask the user before Claude edits a Keel config file (it could switch oversight off)."""
+    """Deny hand-written evidence; ask before Claude edits files that change its own oversight."""
     inp = payload.get("tool_input") or {}
-    raw = inp.get("file_path") or ""
+    raw = inp.get("file_path") or inp.get("notebook_path") or ""
     if not raw:
         return 0
     path = Path(raw).expanduser()
     if not path.is_absolute():
         path = Path(payload.get("cwd") or ".") / path
     path = path.resolve()
-    user_cfg = kl.user_config_path().expanduser().resolve()
-    if path == user_cfg or (path.name == "config.json" and path.parent.name == kl.KEEL_DIR):
+    decision, rule, reason = _edit_verdict(path)
+    if decision:
         kl.audit_write({"event": "gate", "session": payload.get("session_id"),
-                        "cwd": payload.get("cwd"), "rule": "keel-config-edit",
-                        "level": "ask", "verdict": "ask"})
-        _emit({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "ask",
-            "permissionDecisionReason": "[keel] Claude muốn sửa file cấu hình Keel "
-                                        f"({path}). Bạn duyệt thì mới sửa."}})
+                        "cwd": payload.get("cwd"), "rule": rule,
+                        "level": decision, "verdict": decision})
+        _emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
+                                      "permissionDecisionReason": reason}})
     return 0
 
 
@@ -127,6 +182,11 @@ def audit(payload: dict) -> int:
     cwd = payload.get("cwd") or "."
     cfg = kl.load_config(kl.repo_root(cwd))
     event = payload.get("hook_event_name") or "unknown"
+    import session_track as st
+    if event == "PostToolUse":
+        st.record(payload, cfg)
+    elif event == "SessionEnd":
+        st.forget(payload.get("session_id"))
     rec = {"event": event, "session": payload.get("session_id"), "cwd": cwd}
     if event in ("PostToolUse", "PostToolUseFailure"):
         rec.update(_summary_for_audit(payload, cfg))
@@ -165,6 +225,8 @@ def session_start(payload: dict) -> int:
     kl.audit_write({"event": "SessionStart", "session": payload.get("session_id"),
                     "cwd": cwd, "source": payload.get("source")}, cfg)
     _refresh_launcher()
+    import session_track as st
+    st.prune()
     if not cfg.get("enabled", True) or not cfg.get("session_context", True):
         return 0
     lines = [
@@ -190,6 +252,14 @@ def session_start(payload: dict) -> int:
         plans = kl.active_plans(root)
         if plans:
             lines.append("Open plans: " + ", ".join(f"{n} [{s}]" for n, s in plans[:5]))
+            nxt = kl.next_task(root)
+            if nxt:
+                name, done, total, title = nxt
+                lines.append(f"Current plan: .keel/plans/{name}/plan.md ({done}/{total} done)"
+                             + (f" · next: {title}" if title else ""))
+                if payload.get("source") in ("compact", "resume"):
+                    lines.append("Context was compacted or resumed: re-read that plan (Goal, Done when, "
+                                 "Log) and `git status` before continuing; do not redo ticked tasks.")
         if not kl.project_config_path(root).exists():
             lines.append("This repo is not set up for Keel yet (no .keel/config.json): when it fits, "
                          "suggest `keel init` (detects the test command, protected branches, "
@@ -199,8 +269,21 @@ def session_start(payload: dict) -> int:
     return 0
 
 
+def stop(payload: dict) -> int:
+    """verify-on-stop: one reminder when the turn ends on untested or weakened code."""
+    import session_track as st
+    cfg = kl.load_config(kl.repo_root(payload.get("cwd") or "."))
+    reason = st.stop_reason(payload, cfg)
+    if reason:
+        kl.audit_write({"event": "gate", "session": payload.get("session_id"),
+                        "cwd": payload.get("cwd"), "rule": "verify-on-stop",
+                        "level": "remind", "verdict": "remind"}, cfg)
+        _emit({"decision": "block", "reason": reason})
+    return 0
+
+
 HANDLERS = {"pre-bash": pre_bash, "pre-edit": pre_edit, "audit": audit,
-            "session-start": session_start}
+            "session-start": session_start, "stop": stop}
 
 
 def main(argv: list[str]) -> int:
@@ -216,7 +299,7 @@ def main(argv: list[str]) -> int:
             from fastpath import might_match
             if not might_match(raw):
                 return 0
-        elif name == "pre-edit" and "config.json" not in raw:
+        elif name == "pre-edit" and not any(m in raw for m in EDIT_MARKERS):
             return 0
         _load()
         payload = json.loads(raw) if raw.strip() else {}

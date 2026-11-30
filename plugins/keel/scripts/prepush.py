@@ -70,6 +70,16 @@ def check_updates(root: Path, cfg: dict, lines: list[str]) -> list[tuple[str, st
             out.append(("deny", "prepush-force-protected",
                         f"force push (không fast-forward) lên nhánh được bảo vệ '{branch}'"))
             continue
+        if guard_on:
+            try:
+                import secret_scan as ss
+                hits = ss.scan_range(root, local_sha, None if remote_sha == ZERO else remote_sha)
+            except Exception:  # noqa: BLE001 - fail open
+                hits = []
+            if hits:
+                out.append(("deny", "prepush-secret",
+                            f"'{branch}' chứa secret: {ss.describe(hits)} (gỡ khỏi lịch sử trước khi push)"))
+                continue
         if forced and guard_on:
             out.append(("warn", "prepush-force",
                         f"'{branch}' bị ghi đè lịch sử (không fast-forward)"))

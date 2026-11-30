@@ -13,10 +13,13 @@ pathlib or subprocess. This module must stay free of imports.
 TRIGGER_WORDS = frozenset({
     "rm", "glab", "gh", "dd", "mkfs", "wipefs", "shred", "chmod", "chown",
     "keel", "curl", "wget",
+    # 0.7.0: `find / -delete`; KEEL_GATE_MODE splits into KEEL GATE MODE (underscore breaks words).
+    "delete", "KEEL",
 })
 # `git` alone is not enough: git status/log/diff/show are the most frequent commands
 # and no rule looks at them. Only these subcommands have rules.
-GIT_SUBCOMMANDS = frozenset({"push", "commit", "reset", "clean", "branch", "checkout", "restore"})
+GIT_SUBCOMMANDS = frozenset({"push", "commit", "reset", "clean", "branch", "checkout", "restore",
+                             "add"})
 TRIGGER_SUBSTRINGS = ("/dev/", ":(){", ": (){")
 
 

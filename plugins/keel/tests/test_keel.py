@@ -450,6 +450,16 @@ class PrePushTest(RepoTestCase):
         self.assertNotEqual(0, out.returncode)
         self.assertIn("core.hooksPath", out.stderr)
 
+    def test_push_with_secret_is_refused_even_in_warn_mode(self):
+        (self.root / "cfg.py").write_text(f"T = '{FAKE['slack']}'\n")
+        self.git("add", "cfg.py")
+        self.git("commit", "-qm", "oops")
+        p = self.push("feat/x")
+        self.assertEqual(1, p.returncode, p.stderr)
+        self.assertIn("secret", p.stderr)
+        self.assertIn("cfg.py:1", p.stderr)
+        self.assertFalse(self.remote_has("feat/x"))
+
     def test_claude_push_no_verify_is_a_gate(self):
         self.assertIn("systemMessage", self.bash("git push --no-verify origin feat/x"))
         self.cli("gate", "block")
@@ -848,3 +858,259 @@ class CliTest(RepoTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HardenedGuardTest(unittest.TestCase):
+    """0.7.0: commands hidden one level down, self-disable via env, forged evidence."""
+
+    def test_nested_shell_strings_are_analysed(self):
+        for cmd in ("bash -c 'rm -rf ~'", 'sh -c "rm -rf /"', "zsh -lc 'rm -rf $HOME'",
+                    "eval 'rm -rf ~'", "echo $(rm -rf ~)", "echo `rm -rf /`",
+                    "sudo bash -c 'cd / && rm -rf /etc'", "bash -c \"bash -c 'rm -rf ~'\"",
+                    "x=$(git push -f origin main)"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue({lv for lv, _ in levels(cmd)} & {gr.DENY}, levels(cmd))
+                self.assertTrue(gr.might_match(cmd))
+
+    def test_find_and_xargs_deletes(self):
+        for cmd in ("find / -delete", "find ~ -type f -delete", "find $HOME -exec rm -rf {} +",
+                    "find . -name x | xargs rm -rf /", "xargs rm -rf ~ < list", "find /etc -delete"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue({lv for lv, _ in levels(cmd)} & {gr.DENY}, levels(cmd))
+                self.assertTrue(gr.might_match(cmd))
+        for cmd in ("find . -name '*.pyc' -delete", "find build -type f -delete",
+                    "find . -name x | xargs grep y", "find . -exec rm -f {} +", "bash -c 'ls -la'",
+                    "echo $(date)", "eval \"$(ssh-agent -s)\""):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(set(), levels(cmd))
+
+    def test_claude_cannot_loosen_gate_through_env(self):
+        for cmd in ("KEEL_GATE_MODE=off git push", "export KEEL_GATE_MODE=warn",
+                    "env KEEL_GATE_MODE=off git push origin feat/x", "export KEEL_GATE_MODE='off'"):
+            with self.subTest(cmd=cmd):
+                self.assertIn((gr.DENY, gr.SELF_DISABLE_RULE), levels(cmd))
+                self.assertTrue(gr.might_match(cmd))
+        self.assertEqual(set(), levels("KEEL_GATE_MODE=block git push origin feat/x"))
+
+    def test_forging_evidence_is_denied(self):
+        for cmd in ("echo '{}' > .keel/evidence/latest.json", "cp /tmp/x .keel/evidence/latest.json",
+                    "tee .keel/evidence/log.jsonl < x", "rm -rf .keel/evidence",
+                    "sed -i s/1/0/ .keel/evidence/latest.json", "mv f /r/.keel/evidence/latest.json",
+                    "python3 -c 'open(\".keel/evidence/latest.json\",\"w\")'"):
+            with self.subTest(cmd=cmd):
+                self.assertIn((gr.DENY, "evidence-tamper"), levels(cmd))
+                self.assertTrue(gr.might_match(cmd))
+        for cmd in ("cat .keel/evidence/latest.json", "keel evidence record -- pytest -q",
+                    "python3 /x/keel.py evidence status", "jq . .keel/evidence/latest.json"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(set(), levels(cmd))
+
+
+# Fake credentials are assembled at runtime so this file never holds a real-looking secret.
+FAKE = {
+    "gitlab": "gl" + "pat-" + "Ab3dE5gH7jK9mN1pQ3sT",
+    "github": "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+    "aws": "AK" + "IA" + "Z7QW3ERTY5UIOP2L",
+    "anthropic": "sk-" + "ant-api03-" + "x" * 30,
+    "slack": "xo" + "xb-" + "1234567890-abcdefghij",
+    "google": "AI" + "za" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
+    "key": "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+}
+
+
+class SecretScanTest(unittest.TestCase):
+    def test_finds_high_confidence_secrets_in_added_lines(self):
+        import secret_scan as ss
+        for kind, value in FAKE.items():
+            with self.subTest(kind=kind):
+                diff = f"+++ b/app/cfg.py\n@@ -0,0 +1,2 @@\n+x = 1\n+TOKEN = '{value}'\n"
+                hits = ss.scan_diff(diff)
+                self.assertEqual(1, len(hits), hits)
+                self.assertEqual(("app/cfg.py", 2), (hits[0]["file"], hits[0]["line"]))
+                self.assertNotIn(value, json.dumps(hits))  # never echo the secret itself
+
+    def test_ignores_removed_lines_examples_and_pragma(self):
+        import secret_scan as ss
+        diff = ("+++ b/a.py\n@@ -1,1 +1,3 @@\n-old = '" + FAKE["gitlab"] + "'\n"
+                "+aws = 'AKIAIOSFODNN7EXAMPLE'\n"
+                "+tok = '" + FAKE["github"] + "'  # keel:allow-secret\n+ok = 'glpat-short'\n")
+        self.assertEqual([], ss.scan_diff(diff))
+
+
+class SecretGateTest(RepoTestCase):
+    def test_commit_with_staged_secret_is_denied(self):
+        (self.root / "cfg.py").write_text(f"TOKEN = '{FAKE['gitlab']}'\n")
+        self.git("add", "cfg.py")
+        out = self.bash("git commit -m 'add cfg'")
+        self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
+        self.assertIn("cfg.py:1", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_commit_all_scans_tracked_changes(self):
+        (self.root / "a.txt").write_text(FAKE["key"] + "\n")
+        out = self.bash("git commit -am wip")
+        self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
+
+    def test_clean_commit_and_push_pass(self):
+        (self.root / "cfg.py").write_text("TOKEN = os.environ['TOKEN']\n")
+        self.git("add", "cfg.py")
+        self.assertEqual({}, self.bash("git commit -m ok"))
+
+    def test_push_with_committed_secret_is_denied(self):
+        (self.root / "cfg.py").write_text(f"KEY = '{FAKE['aws']}'\n")
+        self.git("add", "cfg.py")
+        self.git("commit", "-qm", "oops")
+        out = self.bash("git push -u origin feat/x")
+        self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
+
+    def test_adding_env_file_warns(self):
+        self.assertIn((gr.WARN, "sensitive-file-add"), levels("git add .env"))
+        self.assertIn((gr.WARN, "sensitive-file-add"), levels("git add config/prod.pem src/x.py"))
+        self.assertEqual(set(), levels("git add .env.example src/app.py"))
+
+
+
+class EvidenceIntegrityTest(RepoTestCase):
+    def set_test_command(self, cmd):
+        (self.root / ".keel").mkdir(exist_ok=True)
+        (self.root / ".keel" / "config.json").write_text(json.dumps({"test_command": cmd}))
+
+    def test_evidence_from_another_command_does_not_count(self):
+        self.set_test_command("python3 -c pass")
+        self.assertEqual(0, self.cli("evidence", "record", "--", "true").returncode)
+        out = self.bash("git push -u origin feat/x")
+        self.assertIn("test_command", out["systemMessage"])
+        self.assertEqual(1, self.cli("evidence", "status").returncode)
+        self.assertEqual(0, self.cli("evidence", "record").returncode)  # no args: the configured one
+        self.assertEqual({}, self.bash("git push -u origin feat/x"))
+
+    def test_zero_tests_is_not_evidence(self):
+        self.cli("evidence", "record", "--", "echo 'Ran 0 tests in 0.000s'")
+        self.assertIn("no tests", self.bash("git push -u origin feat/x")["systemMessage"])
+
+    def test_test_count_is_recorded(self):
+        for out, n in (("5 passed, 1 skipped in 0.2s", 5), ("Ran 12 tests in 1.0s", 12),
+                       ("Tests:       3 passed, 3 total", 3), ("test result: ok. 7 passed; 0 failed", 7)):
+            with self.subTest(out=out):
+                self.cli("evidence", "record", "--", f"echo '{out}'")
+                rec = json.loads((self.root / ".keel" / "evidence" / "latest.json").read_text())
+                self.assertEqual(n, rec["tests"])
+
+    def test_prepush_ignores_evidence_from_another_command(self):
+        self.set_test_command("python3 -c pass")
+        self.cli("evidence", "record", "--", "true")
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                             text=True).stdout.strip()
+        self.assertIsNone(kl.evidence_for_sha(self.root, sha))
+        self.cli("evidence", "record")
+        self.assertIsNotNone(kl.evidence_for_sha(self.root, sha))
+
+
+class StopHookTest(RepoTestCase):
+    """verify-on-stop: Claude may not end a turn on untested code edits without saying why."""
+
+    def tool(self, name, **inp):
+        self.hook("audit", {"hook_event_name": "PostToolUse", "tool_name": name, "tool_input": inp,
+                            "cwd": str(self.root), "session_id": "s1"})
+
+    def edit(self, rel, text=None):
+        path = self.root / rel
+        if text is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.tool("Edit", file_path=str(path))
+
+    def stop(self, active=False):
+        return self.hook("stop", {"hook_event_name": "Stop", "session_id": "s1", "cwd": str(self.root),
+                                  "stop_hook_active": active})
+
+    def test_untested_code_edit_blocks_once(self):
+        self.edit("app/core.py", "x = 1\n")
+        out = self.stop()
+        self.assertEqual("block", out.get("decision"))
+        self.assertIn("app/core.py", out["reason"])
+        self.assertEqual({}, self.stop(active=True))   # Claude answered: let it stop
+        self.assertEqual({}, self.stop())              # next turn, no new edit: no nagging
+
+    def test_test_run_after_edit_clears_it(self):
+        self.edit("app/core.py", "x = 1\n")
+        self.tool("Bash", command="uv run pytest -q tests/test_core.py")
+        self.assertEqual({}, self.stop())
+        self.edit("app/core.py", "x = 2\n")             # edited again after the run
+        self.assertEqual("block", self.stop().get("decision"))
+        self.tool("Bash", command="python3 /p/scripts/keel.py affected --run")
+        self.assertEqual({}, self.stop())
+
+    def test_docs_and_files_outside_repo_are_ignored(self):
+        self.edit("README.md", "# hi\n")
+        self.edit(".keel/plans/x/plan.md", "x\n")
+        self.tool("Write", file_path=str(Path(self.tmp.name) / "scratch.py"))
+        self.assertEqual({}, self.stop())
+
+    def test_off_on_spike_branch_and_by_switch(self):
+        self.git("switch", "-q", "-c", "spike/idea")
+        self.edit("app/core.py", "x = 1\n")
+        self.assertEqual({}, self.stop())
+        self.git("switch", "-q", "feat/x")
+        self.cli("toggle", "verify", "off")
+        self.assertEqual({}, self.stop())
+        self.assertIn((gr.DENY, gr.SELF_DISABLE_RULE), levels("keel toggle verify off"))
+
+    def test_weakened_tests_are_called_out_even_after_a_green_run(self):
+        t = self.root / "tests" / "test_core.py"
+        t.parent.mkdir()
+        t.write_text("def test_a():\n    assert f() == 1\n\n\ndef test_b():\n    assert f() == 2\n")
+        self.git("add", "tests")
+        self.git("commit", "-qm", "tests")
+        self.edit("tests/test_core.py",
+                  "import pytest\n\n\n@pytest.mark.skip\ndef test_a():\n    assert f() == 1\n")
+        self.tool("Bash", command="uv run pytest -q")
+        out = self.stop()
+        self.assertEqual("block", out.get("decision"))
+        self.assertIn("skip", out["reason"])
+        self.assertIn("test_b", out["reason"])
+
+    def test_session_end_removes_tracking(self):
+        self.edit("app/core.py", "x = 1\n")
+        self.hook("audit", {"hook_event_name": "SessionEnd", "session_id": "s1", "cwd": str(self.root)})
+        self.assertEqual({}, self.stop())
+
+
+class SensitiveEditTest(HookTest):
+    """0.7.0 pre-edit: evidence is never hand-written; settings, git hooks, ssh, rc files need a yes."""
+    # Only the new tests here: do not re-run every HookTest.
+    def run(self, result=None):
+        if self._testMethodName.startswith("test_sens_"):
+            return super().run(result)
+        return result
+
+    def decision(self, path):
+        return self.edit(path).get("hookSpecificOutput", {}).get("permissionDecision")
+
+    def test_sens_evidence_files_are_denied(self):
+        for p in (str(self.root / ".keel" / "evidence" / "latest.json"), ".keel/evidence/log.jsonl"):
+            with self.subTest(path=p):
+                self.assertEqual("deny", self.decision(p))
+
+    def test_sens_risky_files_ask(self):
+        home = Path(self.env["HOME"])
+        for p in (str(self.root / ".claude" / "settings.json"), ".claude/settings.local.json",
+                  str(home / ".claude" / "settings.json"), str(self.root / ".git" / "hooks" / "pre-push"),
+                  str(home / ".ssh" / "authorized_keys"), str(home / ".bashrc"), "~/.zshrc"):
+            with self.subTest(path=p):
+                self.assertEqual("ask", self.decision(p))
+        for p in (str(self.root / "src" / "app.py"), str(self.root / ".github" / "workflows" / "ci.yml"),
+                  str(self.root / "docs" / "settings.json")):
+            with self.subTest(path=p):
+                self.assertIsNone(self.decision(p))
+
+    def test_sens_session_start_after_compact_names_next_task(self):
+        plan = self.root / ".keel" / "plans" / "261130-x" / "plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# X\n\nStatus: in-progress\n\n## Tasks\n### T1 — parse input\n- [x] done\n"
+                        "### T2 — retry on timeout\n- [ ] done\n")
+        out = self.hook("session-start", {"hook_event_name": "SessionStart", "cwd": str(self.root),
+                                          "source": "compact"})
+        text = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("261130-x", text)
+        self.assertIn("T2 — retry on timeout", text)
+        self.assertIn("1/2", text)
