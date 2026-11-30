@@ -1,0 +1,33 @@
+---
+name: cook
+description: Implement an approved Keel plan task by task with test-first discipline. Use when the user says "cook", "implement the plan", "làm theo plan", "triển khai", or after /keel:plan is approved. Works through .keel/plans/<dir>/plan.md, writes the failing test first, makes it pass, ticks the task and logs decisions; can hand tasks to the keel implementer subagent.
+---
+
+# Cook — execute the plan, one verified task at a time
+
+The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../../scripts/keel.py` from this skill's base directory), written `keel` below.
+
+## Before starting
+1. Find the plan: `keel plan list`. Pick the approved / in-progress one (ask if several). If none exists and the change is non-trivial, stop and run the plan skill.
+2. Make sure you are not on a protected branch (main/master/develop/production/release/*). If you are, create a feature branch or use the worktree skill.
+3. Run the existing test suite once to know the baseline. Record pre-existing failures in the plan Log — they are not yours to hide.
+4. `keel plan status <dir> in-progress`.
+
+## For each task (in order)
+1. **Red:** write the test the task names. Run it. It must fail, and for the expected reason. (Follow the tdd skill.)
+2. **Green:** write the minimum code to pass. Run the test again.
+3. **Refactor** only with tests green.
+4. Run the task's verification command; read the output.
+5. Tick the task `- [x]` in plan.md. If you deviated from the plan, add a line to `## Log` saying what and why.
+6. Commit small and often on the feature branch with a clear message (if the user's workflow allows committing).
+
+## Delegation (bigger plans)
+For independent tasks, dispatch the `keel:implementer` subagent with: the plan path, the task id, the exact files, and the verification command. Give one task per subagent. Review its diff before ticking the task — a subagent's "done" is a claim, not evidence.
+
+## Stop and ask when
+- a task turns out wrong or much larger than planned (update the plan, get a yes),
+- a test cannot be made to fail first,
+- you would need to touch files outside the plan's scope.
+
+## Finish
+All tasks ticked → run the test skill (records evidence) → then the review skill.

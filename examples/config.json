@@ -1,0 +1,7 @@
+{
+  "gate_mode": "warn",
+  "protected_branches": ["main", "master", "develop", "production", "release/*"],
+  "audit": { "enabled": true, "log_commands": false },
+  "language": "vi",
+  "test_command": "uv run pytest -q"
+}

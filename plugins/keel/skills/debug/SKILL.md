@@ -1,0 +1,32 @@
+---
+name: debug
+description: Systematic root-cause debugging for any bug, failing test, crash, wrong output, flaky behaviour or production error — before proposing a fix. Use when the user reports an error, pastes a traceback or log, says "lỗi", "bug", "không chạy", "debug", or when a test fails unexpectedly. Reproduce, minimise, hypothesise, instrument, then fix at the root with a regression test.
+---
+
+# Debug — find the cause before touching the fix
+
+## Phase 1 — Reproduce
+- Get a reliable, fast reproduction: a failing test is best, a single command next best. Record it.
+- Read the full error: message, stack trace, the first frame in our code, logs around the timestamp.
+- If you cannot reproduce it, say so and gather more data (inputs, env, versions, recent deploys). Do not guess-fix.
+
+## Phase 2 — Narrow
+- What changed? `git log -p --since`, `git bisect` between a good and bad commit when the history allows.
+- Minimise the input and the code path until the smallest case still fails.
+- Compare with a working sibling (another endpoint, environment or input that works).
+
+## Phase 3 — Hypothesise and test
+- Write down one hypothesis at a time: "X is None because Y returns early when Z".
+- Design a check that would disprove it (a log line, an assertion, a debugger stop, a query). Run it.
+- Trace backwards from the symptom to where the bad value was first created. The root cause is there, not where it crashed.
+- After three failed hypotheses, stop and re-read the evidence; question an assumption you have treated as fact.
+
+## Phase 4 — Fix
+- Write the regression test that fails for the root cause (tdd skill). Then fix at the root.
+- Add defence in depth only where it is cheap: validation at the boundary where bad data entered.
+- Remove temporary instrumentation.
+- Verify: the regression test passes, the original reproduction passes, the suite is green (verify skill).
+
+## Report
+Cause (one paragraph, with the evidence) → fix → how it was verified → anything similar elsewhere worth checking.
+For a long investigation, hand a general-purpose subagent the reproduction and the evidence gathered so far, and ask for evidence back, not a fix.

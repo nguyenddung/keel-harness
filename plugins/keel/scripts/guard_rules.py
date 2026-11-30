@@ -1,0 +1,259 @@
+"""Rules that judge a Bash command before Claude runs it.
+
+Three levels:
+  deny     dangerous and hard to undo: always refused, whatever gate_mode says.
+  gate     a skipped process step (push without evidence, commit on a protected
+           branch): a warning in gate_mode=warn, a refusal in gate_mode=block.
+  warn     risky but often legitimate: a warning only.
+
+This is a best-effort parser, not a sandbox. It splits on ; && || | and newlines
+and reads each piece with shlex; it does not look inside $(...), eval or scripts.
+"""
+from __future__ import annotations
+
+import shlex
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Optional
+
+DENY, GATE, WARN = "deny", "gate", "warn"
+
+SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
+PREFIXES = {"sudo", "nohup", "time", "command", "exec", "nice", "doas"}
+SYSTEM_DIRS = {"/etc", "/usr", "/bin", "/sbin", "/boot", "/var", "/lib", "/lib64",
+               "/opt", "/root", "/home", "/srv", "/sys", "/proc", "/dev"}
+
+
+@dataclass
+class Finding:
+    level: str
+    rule: str
+    message: str
+
+
+@dataclass
+class Context:
+    branch: Optional[str]
+    is_protected: Callable[[Optional[str]], bool]
+
+
+def split_segments(command: str) -> list[list[str]]:
+    """Split a shell line into simple commands (lists of words)."""
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    segments: list[list[str]] = [[]]
+    try:
+        for tok in lexer:
+            if tok in SEPARATORS:
+                segments.append([tok])  # keep the separator as a marker for pipes
+                segments.append([])
+            else:
+                segments[-1].append(tok)
+    except ValueError:  # unbalanced quotes: fall back to whitespace split
+        return [command.split()]
+    return [s for s in segments if s]
+
+
+def strip_prefixes(words: list[str]) -> list[str]:
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w in PREFIXES:
+            i += 1
+            while i < len(words) and words[i].startswith("-"):  # sudo -u x etc.
+                i += 2 if words[i] in ("-u", "-g", "-n") else 1
+            continue
+        if w == "env":
+            i += 1
+            continue
+        if "=" in w and not w.startswith("-") and w.split("=", 1)[0].isidentifier():
+            i += 1
+            continue
+        break
+    return words[i:]
+
+
+def _danger_targets() -> set[str]:
+    home = str(Path.home())
+    base = {"/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "${HOME}/", "$HOME/*",
+            ".", "./", "..", "../", "*", ".*", home, home + "/", home + "/*"}
+    for d in SYSTEM_DIRS:
+        base |= {d, d + "/", d + "/*"}
+    return base
+
+
+def check_rm(words: list[str]) -> list[Finding]:
+    flags = "".join(w.lstrip("-") for w in words[1:] if w.startswith("-") and not w.startswith("--"))
+    long_flags = {w for w in words[1:] if w.startswith("--")}
+    recursive = "r" in flags or "R" in flags or "--recursive" in long_flags
+    if "--no-preserve-root" in long_flags:
+        return [Finding(DENY, "rm-no-preserve-root", "Chặn: rm --no-preserve-root.")]
+    if not recursive:
+        return []
+    targets = [w for w in words[1:] if not w.startswith("-")]
+    bad = [t for t in targets if t in _danger_targets()]
+    if bad:
+        return [Finding(DENY, "rm-rf-root",
+                        f"Chặn: xoá đệ quy một thư mục gốc/quan trọng ({', '.join(bad)}). "
+                        "Hãy ghi rõ đường dẫn con cần xoá.")]
+    return []
+
+
+def _git_subcommand(words: list[str]) -> tuple[Optional[str], list[str]]:
+    i = 1
+    while i < len(words):
+        w = words[i]
+        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace"):
+            i += 2
+            continue
+        if w.startswith("-"):
+            i += 1
+            continue
+        return w, words[i + 1:]
+    return None, []
+
+
+def _ref_name(ref: str) -> str:
+    for prefix in ("refs/heads/", "heads/"):
+        if ref.startswith(prefix):
+            return ref[len(prefix):]
+    return ref
+
+
+def check_git_push(args: list[str], ctx: Context) -> list[Finding]:
+    findings: list[Finding] = []
+    force = False
+    delete = False
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--force", "-f", "--force-if-includes") or a.startswith("--force-with-lease"):
+            force = True
+        elif a in ("--delete", "-d"):
+            delete = True
+        elif a == "--mirror":
+            return [Finding(DENY, "git-push-mirror", "Chặn: git push --mirror ghi đè toàn bộ remote.")]
+        elif a in ("-o", "--push-option", "--repo", "--receive-pack", "--exec"):
+            i += 1
+        elif a.startswith("-") and not a.startswith("--") and len(a) > 2 and "f" in a[1:]:
+            force = True  # combined short flags like -uf
+        elif not a.startswith("-"):
+            positional.append(a)
+        i += 1
+
+    refspecs = positional[1:]
+    targets: list[tuple[str, bool, bool]] = []  # (branch, forced, deleted)
+    if not refspecs:
+        targets.append((ctx.branch or "", force, delete))
+    for spec in refspecs:
+        plus = spec.startswith("+")
+        spec = spec.lstrip("+")
+        if spec.startswith(":"):
+            targets.append((_ref_name(spec[1:]), False, True))
+            continue
+        dst = spec.split(":", 1)[1] if ":" in spec else spec
+        if dst == "HEAD":
+            dst = ctx.branch or ""
+        targets.append((_ref_name(dst), force or plus, delete))
+
+    for branch, forced, deleted in targets:
+        if ctx.is_protected(branch) and deleted:
+            findings.append(Finding(DENY, "git-push-delete-protected",
+                                    f"Chặn: xoá nhánh được bảo vệ '{branch}' trên remote."))
+        elif ctx.is_protected(branch) and forced:
+            findings.append(Finding(DENY, "git-push-force-protected",
+                                    f"Chặn: force push lên nhánh được bảo vệ '{branch}'."))
+        elif ctx.is_protected(branch):
+            findings.append(Finding(GATE, "git-push-protected",
+                                    f"Push thẳng lên nhánh được bảo vệ '{branch}'. "
+                                    "Nên push nhánh feature và mở MR/PR."))
+        elif forced and "--force-with-lease" not in " ".join(args):
+            findings.append(Finding(WARN, "git-push-force",
+                                    "Force push: nên dùng --force-with-lease để không đè commit của người khác."))
+    if "--no-verify" in args:
+        findings.append(Finding(WARN, "no-verify", "--no-verify bỏ qua git hook (pre-push)."))
+    return findings
+
+
+def check_git(words: list[str], ctx: Context) -> list[Finding]:
+    sub, args = _git_subcommand(words)
+    if sub == "push":
+        return check_git_push(args, ctx)
+    if sub == "commit":
+        out = []
+        if ctx.is_protected(ctx.branch):
+            out.append(Finding(GATE, "git-commit-protected",
+                               f"Đang commit thẳng vào nhánh được bảo vệ '{ctx.branch}'. "
+                               "Nên tạo nhánh feature (/keel:worktree hoặc git switch -c)."))
+        if "--no-verify" in args or "-n" in args:
+            out.append(Finding(WARN, "no-verify", "--no-verify bỏ qua pre-commit hook."))
+        return out
+    if sub == "reset" and "--hard" in args:
+        return [Finding(WARN, "git-reset-hard", "git reset --hard sẽ mất thay đổi chưa commit.")]
+    if sub == "clean" and any(a.startswith("-") and "f" in a for a in args):
+        return [Finding(WARN, "git-clean", "git clean -f xoá file chưa track (không khôi phục được).")]
+    if sub == "branch" and any(a in ("-D", "--delete", "-d") for a in args):
+        names = [a for a in args if not a.startswith("-")]
+        if any(ctx.is_protected(n) for n in names):
+            return [Finding(DENY, "git-branch-delete-protected", "Chặn: xoá nhánh được bảo vệ.")]
+    if sub in ("checkout", "restore") and ("." in args) and ("--" in args or sub == "restore"):
+        return [Finding(WARN, "git-discard", "Lệnh này huỷ mọi thay đổi chưa commit trong thư mục.")]
+    return []
+
+
+def check_segment(words: list[str], ctx: Context) -> list[Finding]:
+    words = strip_prefixes(words)
+    if not words:
+        return []
+    prog = Path(words[0]).name
+    if prog == "rm":
+        return check_rm(words)
+    if prog == "git":
+        return check_git(words, ctx)
+    if prog.startswith("mkfs") or prog in ("wipefs", "shred") and any(w.startswith("/dev/") for w in words):
+        return [Finding(DENY, "disk-wipe", f"Chặn: {prog} có thể xoá sạch ổ đĩa.")]
+    if prog == "dd" and any(w.startswith("of=/dev/") for w in words):
+        return [Finding(DENY, "dd-device", "Chặn: dd ghi thẳng vào thiết bị.")]
+    if prog in ("chmod", "chown") and any(w in ("-R", "--recursive") for w in words):
+        if any(w in ("/", "/*", "~", str(Path.home())) or w in SYSTEM_DIRS for w in words[1:]):
+            return [Finding(DENY, "chmod-root", f"Chặn: {prog} -R trên thư mục gốc/hệ thống.")]
+    if prog == "glab" and words[1:3] == ["mr", "create"]:
+        return [Finding(GATE, "ship-mr", "")]  # message filled by the ship gate
+    if prog == "gh" and words[1:3] == ["pr", "create"]:
+        return [Finding(GATE, "ship-pr", "")]
+    return []
+
+
+def analyze(command: str, ctx: Context) -> list[Finding]:
+    findings: list[Finding] = []
+    if ":(){" in command.replace(" ", ""):
+        findings.append(Finding(DENY, "fork-bomb", "Chặn: fork bomb."))
+    segments = split_segments(command)
+    for idx, seg in enumerate(segments):
+        if seg in (["|"], ["|&"]):
+            prev = strip_prefixes(segments[idx - 1]) if idx > 0 else []
+            nxt = strip_prefixes(segments[idx + 1]) if idx + 1 < len(segments) else []
+            if prev and nxt and Path(prev[0]).name in ("curl", "wget") and \
+                    Path(nxt[0]).name in ("sh", "bash", "zsh", "python", "python3"):
+                findings.append(Finding(WARN, "curl-pipe-shell",
+                                        "Tải script từ mạng rồi chạy ngay: nên tải về và đọc trước."))
+            continue
+        if seg in ([s] for s in SEPARATORS):
+            continue
+        for i, w in enumerate(seg):
+            if w in (">", ">>") and i + 1 < len(seg) and seg[i + 1].startswith(("/dev/sd", "/dev/nvme", "/dev/disk")):
+                findings.append(Finding(DENY, "redirect-device", "Chặn: ghi đè thẳng vào ổ đĩa."))
+        findings.extend(check_segment(seg, ctx))
+    return findings
+
+
+def is_ship_command(findings: list[Finding], command: str) -> bool:
+    if any(f.rule in ("ship-mr", "ship-pr") for f in findings):
+        return True
+    for seg in split_segments(command):
+        words = strip_prefixes(seg)
+        if words and Path(words[0]).name == "git" and _git_subcommand(words)[0] == "push":
+            return True
+    return False
