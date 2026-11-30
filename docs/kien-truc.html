@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiến trúc Keel</title>
+<style>
+:root {
+  --bg: #f7f6f2; --surface: #ffffff; --surface-2: #f0eee8; --ink: #1d1c1a; --ink-2: #57534b;
+  --line: #dcd8ce; --accent: #2f5d8a; --accent-soft: #e3ecf5; --ok: #2e7d4f; --ok-soft: #e2f1e8;
+  --warn: #9a6a00; --warn-soft: #fbf0d6; --bad: #b3362b; --bad-soft: #f8e1de; --muted: #8a857a;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614; --surface: #1f1e1b; --surface-2: #2a2925; --ink: #ecebe6; --ink-2: #b5b1a6;
+    --line: #3a3833; --accent: #7fb0e0; --accent-soft: #1f2f40; --ok: #6cc592; --ok-soft: #1c3226;
+    --warn: #e0b54a; --warn-soft: #3a3018; --bad: #ef8a7e; --bad-soft: #3d221f; --muted: #8f8a7e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161614; --surface: #1f1e1b; --surface-2: #2a2925; --ink: #ecebe6; --ink-2: #b5b1a6;
+  --line: #3a3833; --accent: #7fb0e0; --accent-soft: #1f2f40; --ok: #6cc592; --ok-soft: #1c3226;
+  --warn: #e0b54a; --warn-soft: #3a3018; --bad: #ef8a7e; --bad-soft: #3d221f; --muted: #8f8a7e;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 80px; }
+header.hero { padding: 24px 0 8px; }
+.eyebrow { font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.15; margin: 10px 0 12px; letter-spacing: -.01em; }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 760px; margin: 0; }
+h2 { font-size: 24px; margin: 56px 0 6px; letter-spacing: -.005em; scroll-margin-top: 16px; }
+h2 .n { color: var(--muted); font-weight: 500; margin-right: 8px; }
+h3 { font-size: 17px; margin: 24px 0 6px; }
+p { margin: 8px 0; }
+.sub { color: var(--ink-2); margin: 0 0 16px; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+      overflow-x: auto; font: 13.5px/1.55 var(--mono); margin: 10px 0; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 24px 0 8px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.stat b { display: block; font-size: 24px; line-height: 1.2; }
+.stat span { color: var(--ink-2); font-size: 13px; }
+nav.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 24px 0 0; }
+nav.toc ol { margin: 0; padding-left: 20px; columns: 2 220px; column-gap: 24px; }
+nav.toc li { margin: 2px 0; break-inside: avoid; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 12px 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.tbl { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.pill { display: inline-block; font: 600 12px/1.6 var(--sans); padding: 0 8px; border-radius: 999px; white-space: nowrap; }
+.p-ok { background: var(--ok-soft); color: var(--ok); }
+.p-warn { background: var(--warn-soft); color: var(--warn); }
+.p-bad { background: var(--bad-soft); color: var(--bad); }
+.p-info { background: var(--accent-soft); color: var(--accent); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+.note.warn { border-color: var(--warn); background: var(--warn-soft); }
+figure { margin: 16px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+figure svg { width: 100%; height: auto; display: block; }
+figcaption { color: var(--ink-2); font-size: 13.5px; margin-top: 8px; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+svg .t-sm { font-size: 12px; fill: var(--ink-2); }
+svg .t-md { font-size: 14px; }
+svg .t-b { font-weight: 600; }
+svg .box { fill: var(--surface-2); stroke: var(--line); }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); }
+svg .box-ok { fill: var(--ok-soft); stroke: var(--ok); }
+svg .box-w { fill: var(--warn-soft); stroke: var(--warn); }
+svg .box-b { fill: var(--bad-soft); stroke: var(--bad); }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .arrow { fill: var(--muted); }
+ul.check { list-style: none; padding-left: 0; }
+ul.check li { padding-left: 26px; position: relative; margin: 6px 0; }
+ul.check li::before { content: "✓"; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+.theme-btn { position: fixed; top: 12px; right: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+             border-radius: 999px; padding: 6px 12px; font: 13px var(--sans); cursor: pointer; }
+footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (max-width: 560px) {
+  body { font-size: 15px; } th, td { padding: 8px 9px; } .theme-btn { top: 8px; right: 8px; }
+  figure { overflow-x: auto; }               /* diagrams scroll inside their frame, never the page */
+  figure svg { min-width: 760px; }
+}
+</style>
+</head>
+<body>
+<button class="theme-btn" type="button" id="themeBtn" aria-label="Đổi giao diện sáng/tối">◐ Giao diện</button>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Keel 0.5.0 · harness SDLC cho Claude Code</div>
+  <h1>Kiến trúc Keel</h1>
+  <p class="lede">Toàn bộ cấu trúc của harness: các lớp, luồng xử lý một lệnh, evidence và cổng ship, vòng lặp test nhanh, cấu hình, dữ liệu trên đĩa, hiệu năng, khả năng dùng với model khác, danh mục skill và những gì cần bật.</p>
+  <div class="stats">
+    <div class="stat"><b>17</b><span>skill</span></div>
+    <div class="stat"><b>4</b><span>subagent</span></div>
+    <div class="stat"><b>7 + 1</b><span>sự kiện hook + git pre-push</span></div>
+    <div class="stat"><b>~6 ms</b><span>chi phí Keel cho đa số lệnh Bash</span></div>
+    <div class="stat"><b>~2.4k</b><span>token luôn nạp mỗi phiên</span></div>
+    <div class="stat"><b>81</b><span>test · chỉ thư viện chuẩn Python</span></div>
+  </div>
+  <nav class="toc" aria-label="Mục lục">
+    <ol>
+      <li><a href="#lop">Bốn lớp của Keel</a></li>
+      <li><a href="#phanphoi">Phân phối và cài đặt</a></li>
+      <li><a href="#bash">Luồng một lệnh Bash</a></li>
+      <li><a href="#go">Quy trình /keel:go</a></li>
+      <li><a href="#evidence">Evidence và cổng ship</a></li>
+      <li><a href="#loop">Vòng lặp nhanh: affected · mutate · proof</a></li>
+      <li><a href="#config">Cấu hình, công tắc, tự bảo vệ</a></li>
+      <li><a href="#data">Dữ liệu trên đĩa</a></li>
+      <li><a href="#perf">Hiệu năng</a></li>
+      <li><a href="#models">Dùng với model và công cụ khác</a></li>
+      <li><a href="#skills">Danh mục skill và agent</a></li>
+      <li><a href="#enable">Cần bật và thiết lập gì</a></li>
+      <li><a href="#limits">Giới hạn</a></li>
+    </ol>
+  </nav>
+</header>
+
+<!-- 1 -->
+<h2 id="lop"><span class="n">1</span>Bốn lớp của Keel</h2>
+<p class="sub">Skill chỉ <em>hướng dẫn</em>; việc <em>chặn</em> nằm ở hook và git. Mỗi lớp đều chạy được khi thiếu lớp khác.</p>
+<figure>
+<svg viewBox="0 0 960 430" role="img" aria-labelledby="f1t">
+  <title id="f1t">Sơ đồ bốn lớp của Keel bên trong Claude Code</title>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect x="10" y="10" width="940" height="410" rx="12" class="box"/>
+  <text x="28" y="38" class="t-md t-b">Claude Code (phiên của bạn) · model bất kỳ: Opus / Sonnet / Haiku / Fable</text>
+
+  <rect x="30" y="56" width="900" height="80" rx="10" class="box-a"/>
+  <text x="48" y="82" class="t-md t-b">① Lớp hướng dẫn: skill + agent (Markdown)</text>
+  <text x="48" y="104" class="t-sm">go · grill · brainstorm · plan · cook · tdd · test · verify · review · debug · fix · ship · worktree · handoff · retro · research · toggle</text>
+  <text x="48" y="124" class="t-sm">agent: implementer · spec-reviewer · standards-reviewer · bug-prover  →  Claude đọc và làm theo; không tự cưỡng chế</text>
+
+  <rect x="30" y="148" width="900" height="80" rx="10" class="box-w"/>
+  <text x="48" y="174" class="t-md t-b">② Lớp chặn runtime: hook của Claude Code (hooks/keel_hook.py)</text>
+  <text x="48" y="196" class="t-sm">SessionStart → trạng thái · PreToolUse Bash → guard + gate · PreToolUse Edit/Write → hỏi khi sửa config Keel</text>
+  <text x="48" y="216" class="t-sm">PostToolUse / Failure / UserPromptSubmit / SubagentStop / SessionEnd → audit log (chạy nền)</text>
+
+  <rect x="30" y="240" width="900" height="60" rx="10" class="box-b"/>
+  <text x="48" y="266" class="t-md t-b">③ Lớp git: pre-push hook (scripts/prepush.py), cài cho từng clone</text>
+  <text x="48" y="287" class="t-sm">chạy với MỌI git push, kể cả lệnh bạn tự gõ hay IDE: chặn force/xoá nhánh bảo vệ, gate evidence theo đúng SHA</text>
+
+  <rect x="30" y="312" width="900" height="96" rx="10" class="box-ok"/>
+  <text x="48" y="338" class="t-md t-b">④ Lớp công cụ và dữ liệu: CLI keel (scripts/keel.py) + file trên đĩa</text>
+  <text x="48" y="360" class="t-sm">plan · evidence · affected · mutate · proof · init · state · status/toggle/gate · prepush · bench · audit · doctor</text>
+  <text x="48" y="380" class="t-sm">.keel/ trong repo (plan, evidence, cache, proofs) · ~/.config/keel (config) · ~/.local/state/keel (audit) · ~/.local/bin/keel</text>
+  <text x="48" y="398" class="t-sm">skill gọi CLI · hook đọc config + evidence · git hook gọi CLI → mọi lớp dùng chung một nguồn sự thật</text>
+</svg>
+<figcaption>Hình 1. Lớp ① định hướng Claude; lớp ② và ③ cưỡng chế bằng code; lớp ④ là nơi mọi trạng thái được ghi thành file.</figcaption>
+</figure>
+
+<div class="grid2">
+  <div class="card"><h3>Nguyên tắc thiết kế</h3>
+    <ul>
+      <li><b>Chỉ chặn cứng thứ không quay lui được</b>: xoá thư mục gốc, force push nhánh bảo vệ, ghi đè ổ đĩa.</li>
+      <li><b>Quy trình mặc định chỉ cảnh báo</b> (<code>warn</code>); muốn chặn thì bật <code>block</code>.</li>
+      <li><b>Fail-open</b>: Keel lỗi thì không bao giờ khoá phiên hay chặn push.</li>
+      <li><b>Mọi thứ là file</b>: plan, evidence, proof đều đọc được bằng mắt và còn nguyên sau <code>/clear</code>.</li>
+    </ul></div>
+  <div class="card"><h3>Không phụ thuộc</h3>
+    <ul>
+      <li>Python ≥ 3.9, chỉ thư viện chuẩn, không <code>pip install</code>.</li>
+      <li>Không cần server hay dịch vụ ngoài; audit log nằm trên máy bạn.</li>
+      <li>License MIT, repo private <code>nguyenddung/keel-harness</code>.</li>
+    </ul></div>
+</div>
+
+<!-- 2 -->
+<h2 id="phanphoi"><span class="n">2</span>Phân phối và cài đặt</h2>
+<p class="sub">Repo vừa là một <b>marketplace</b> của Claude Code, vừa chứa đúng một plugin <code>keel</code>.</p>
+<div class="tbl"><table>
+<tr><th>Bước</th><th>Lệnh</th><th>Kết quả</th></tr>
+<tr><td>Khai báo nguồn</td><td><code>claude plugin marketplace add git@github.com:nguyenddung/keel-harness.git</code></td><td>Marketplace <code>keel</code> trong <code>~/.claude/settings.json</code></td></tr>
+<tr><td>Cài</td><td><code>claude plugin install keel@keel</code></td><td>Bản theo version được chép vào <code>~/.claude/plugins/cache/keel/keel/&lt;version&gt;/</code></td></tr>
+<tr><td>Thiết lập repo</td><td><code>keel init</code></td><td><code>.keel/config.json</code>, pre-push hook, lệnh <code>~/.local/bin/keel</code></td></tr>
+<tr><td>Cập nhật</td><td><code>claude plugin marketplace update keel</code> → <code>claude plugin update keel@keel</code></td><td>Bản mới có hiệu lực từ phiên kế tiếp; lệnh <code>keel</code> tự trỏ sang bản mới</td></tr>
+</table></div>
+<pre><code>keel-harness/
+├─ .claude-plugin/marketplace.json      marketplace "keel"
+├─ docs/HUONG-DAN.md · kien-truc.html
+└─ plugins/keel/
+   ├─ .claude-plugin/plugin.json        tên, version
+   ├─ skills/&lt;tên&gt;/SKILL.md            17 skill (Markdown + YAML)
+   ├─ agents/*.md                       4 subagent
+   ├─ hooks/hooks.json · keel_hook.py   đăng ký hook · entry point
+   ├─ scripts/
+   │  ├─ fastpath.py     bộ lọc nhanh, không import gì
+   │  ├─ guard_rules.py  luật đánh giá lệnh Bash
+   │  ├─ keel_lib.py     config, git (đọc file), evidence, plan, audit
+   │  ├─ keel.py         CLI
+   │  ├─ prepush.py      git pre-push hook
+   │  ├─ affected.py     đồ thị import → test bị ảnh hưởng
+   │  ├─ mutate.py       mutation test dòng vừa sửa
+   │  ├─ init_repo.py    keel init / keel state
+   │  └─ bench.py        keel bench
+   ├─ templates/plan.md
+   └─ tests/test_keel.py                81 test</code></pre>
+
+<!-- 3 -->
+<h2 id="bash"><span class="n">3</span>Luồng một lệnh Bash</h2>
+<p class="sub">Claude Code khởi động <code>keel_hook.py pre-bash</code> trước <b>mỗi</b> lệnh Bash, nên đường đi ngắn nhất phải thật rẻ.</p>
+<figure>
+<svg viewBox="0 0 960 470" role="img" aria-labelledby="f2t">
+  <title id="f2t">Luồng xử lý một lệnh Bash qua hook pre-bash</title>
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect x="20" y="20" width="200" height="56" rx="8" class="box"/>
+  <text x="120" y="44" text-anchor="middle" class="t-md t-b">Claude gọi Bash</text>
+  <text x="120" y="63" text-anchor="middle" class="t-sm">payload JSON qua stdin</text>
+  <path class="ln" d="M220,48 H290" marker-end="url(#ah2)"/>
+
+  <rect x="290" y="20" width="250" height="56" rx="8" class="box-a"/>
+  <text x="415" y="44" text-anchor="middle" class="t-md t-b">fastpath.might_match()</text>
+  <text x="415" y="63" text-anchor="middle" class="t-sm">có từ khoá luật? (rm, git push…)</text>
+  <path class="ln" d="M540,48 H610" marker-end="url(#ah2)"/>
+  <text x="575" y="40" text-anchor="middle" class="t-sm">không</text>
+  <rect x="610" y="20" width="330" height="56" rx="8" class="box-ok"/>
+  <text x="775" y="44" text-anchor="middle" class="t-md t-b">thoát ngay, không output</text>
+  <text x="775" y="63" text-anchor="middle" class="t-sm">~6 ms trên mức sàn khởi động Python</text>
+
+  <path class="ln" d="M415,76 V118" marker-end="url(#ah2)"/>
+  <text x="430" y="102" class="t-sm">có</text>
+  <rect x="290" y="118" width="250" height="56" rx="8" class="box"/>
+  <text x="415" y="142" text-anchor="middle" class="t-md t-b">nạp json + luật + config</text>
+  <text x="415" y="161" text-anchor="middle" class="t-sm">repo/nhánh đọc từ .git/HEAD</text>
+  <path class="ln" d="M415,174 V208" marker-end="url(#ah2)"/>
+
+  <rect x="290" y="208" width="250" height="56" rx="8" class="box"/>
+  <text x="415" y="232" text-anchor="middle" class="t-md t-b">guard_rules.analyze()</text>
+  <text x="415" y="251" text-anchor="middle" class="t-sm">tách ; &amp;&amp; || | · shlex từng đoạn</text>
+  <path class="ln" d="M540,236 H610" marker-end="url(#ah2)"/>
+  <rect x="610" y="196" width="330" height="80" rx="8" class="box"/>
+  <text x="626" y="218" class="t-sm"><tspan class="t-b" style="fill:var(--bad)">deny</tspan>: rm -rf gốc, force/xoá nhánh bảo vệ, dd, mkfs</text>
+  <text x="626" y="240" class="t-sm"><tspan class="t-b" style="fill:var(--warn)">gate</tspan>: commit/push nhánh bảo vệ, push --no-verify</text>
+  <text x="626" y="262" class="t-sm"><tspan class="t-b" style="fill:var(--accent)">warn</tspan>: reset --hard, clean -f, curl | sh…</text>
+
+  <path class="ln" d="M415,264 V298" marker-end="url(#ah2)"/>
+  <rect x="290" y="298" width="250" height="56" rx="8" class="box"/>
+  <text x="415" y="322" text-anchor="middle" class="t-md t-b">công tắc + tự bảo vệ</text>
+  <text x="415" y="341" text-anchor="middle" class="t-sm">all / guard off · cấm Claude tự tắt</text>
+  <path class="ln" d="M415,354 V388" marker-end="url(#ah2)"/>
+
+  <rect x="290" y="388" width="250" height="64" rx="8" class="box-w"/>
+  <text x="415" y="410" text-anchor="middle" class="t-md t-b">chế độ gate + ship gate</text>
+  <text x="415" y="428" text-anchor="middle" class="t-sm">env › branch_modes › gate_mode</text>
+  <text x="415" y="444" text-anchor="middle" class="t-sm">push/MR/PR: có evidence cho HEAD?</text>
+  <path class="ln" d="M540,420 H610" marker-end="url(#ah2)"/>
+  <rect x="610" y="300" width="330" height="152" rx="8" class="box"/>
+  <text x="626" y="326" class="t-md t-b">Kết quả trả về Claude Code</text>
+  <text x="626" y="352" class="t-sm"><tspan class="t-b" style="fill:var(--bad)">permissionDecision: deny</tspan> + lý do tiếng Việt</text>
+  <text x="626" y="376" class="t-sm"><tspan class="t-b" style="fill:var(--warn)">systemMessage + additionalContext</tspan> (cảnh báo)</text>
+  <text x="626" y="400" class="t-sm"><tspan class="t-b" style="fill:var(--ok)">im lặng</tspan>: lệnh chạy bình thường</text>
+  <text x="626" y="428" class="t-sm">mọi quyết định ghi 1 dòng vào audit log</text>
+
+  <rect x="20" y="208" width="240" height="96" rx="8" class="box"/>
+  <text x="36" y="232" class="t-md t-b">Lỗi trong hook?</text>
+  <text x="36" y="254" class="t-sm">in "keel: … error (ignored)"</text>
+  <text x="36" y="274" class="t-sm">exit 0 → Claude chạy tiếp</text>
+  <text x="36" y="294" class="t-sm">(fail-open, không khoá phiên)</text>
+</svg>
+<figcaption>Hình 2. Đường nhanh đi thẳng sang phải; chỉ lệnh có từ khoá luật mới đi xuống đường phân tích đầy đủ.</figcaption>
+</figure>
+<p>Bộ lọc nhanh đọc thẳng JSON thô và coi các escape (<code>\n</code>, <code>\t</code>, <code>\uXXXX</code>) là chỗ ngắt từ, để <code>echo ok\nrm -rf ~</code> vẫn bị bắt. Test fuzz 3.000 lệnh ngẫu nhiên đảm bảo bộ lọc luôn bao trùm mọi luật: lệnh nào có luật bắt được thì bộ lọc cũng phải cho đi đường đầy đủ. Lệnh git chỉ đọc (<code>status</code>, <code>log</code>, <code>diff</code>) đi đường nhanh, vì không luật nào xét chúng.</p>
+
+<!-- 4 -->
+<h2 id="go"><span class="n">4</span>Quy trình <code>/keel:go</code></h2>
+<p class="sub">Một lệnh duy nhất: đọc trạng thái bằng <code>keel state</code>, chọn đường nhẹ nhất đủ dùng, chạy hết chuỗi, chỉ dừng ở điểm bạn phải quyết.</p>
+<figure>
+<svg viewBox="0 0 960 260" role="img" aria-labelledby="f3t">
+  <title id="f3t">Các đường đi mà /keel:go có thể chọn</title>
+  <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect x="20" y="100" width="130" height="60" rx="8" class="box-a"/>
+  <text x="85" y="126" text-anchor="middle" class="t-md t-b">/keel:go</text>
+  <text x="85" y="145" text-anchor="middle" class="t-sm">keel state</text>
+  <path class="ln" d="M150,130 C190,130 190,30 230,30" marker-end="url(#ah3)"/>
+  <path class="ln" d="M150,130 C190,130 190,80 230,80" marker-end="url(#ah3)"/>
+  <path class="ln" d="M150,130 H230" marker-end="url(#ah3)"/>
+  <path class="ln" d="M150,130 C190,130 190,180 230,180" marker-end="url(#ah3)"/>
+  <path class="ln" d="M150,130 C190,130 190,230 230,230" marker-end="url(#ah3)"/>
+  <text x="240" y="34" class="t-sm"><tspan class="t-b">hỏi đáp</tspan> → trả lời thẳng</text>
+  <text x="240" y="84" class="t-sm"><tspan class="t-b">spike/* · "thử"</tspan> → explore: làm nhanh, không plan, test tuỳ chọn</text>
+  <text x="240" y="134" class="t-sm"><tspan class="t-b">lỗi chưa rõ</tspan> → debug → fix</text>
+  <text x="240" y="184" class="t-sm"><tspan class="t-b">sửa nhỏ, đã rõ</tspan> → fix (test trước → affected → evidence)</text>
+  <text x="240" y="234" class="t-sm"><tspan class="t-b">tính năng</tspan> → (grill → brainstorm) → plan ⏸ → cook → mutate → test → review ⏸ → ship ⏸</text>
+  <text x="240" y="254" class="t-sm" style="fill:var(--warn)">⏸ = điểm dừng chờ bạn: duyệt plan, thao tác chung/phá huỷ, đánh đổi thật sự</text>
+</svg>
+<figcaption>Hình 3. Skill là hướng dẫn, không phải luật: Claude được bỏ một bước vô ích nếu nói lý do trong một dòng. Hai thứ không bao giờ bỏ: kiểm chứng trước khi nói xong, và các điểm dừng của bạn.</figcaption>
+</figure>
+<p>Plan nằm ở <code>.keel/plans/&lt;YYMMDD-slug&gt;/plan.md</code> (Goal, Done when, Tasks viết test trước, Risks, Log), cạnh <code>brief.md</code> từ grill và <code>decision.md</code> từ brainstorm. Task độc lập trong plan được giao song song cho nhiều subagent <code>implementer</code>.</p>
+
+<!-- 5 -->
+<h2 id="evidence"><span class="n">5</span>Evidence và cổng ship</h2>
+<p class="sub">Muốn ship thì phải có bằng chứng: một lần chạy <b>cả suite</b> đã pass, gắn với đúng commit và tree sạch.</p>
+<div class="grid2">
+  <div class="card"><h3>Ghi evidence</h3>
+<pre><code>keel evidence record -- uv run pytest -q
+→ .keel/evidence/latest.json
+  {command, exit_code, head, branch,
+   dirty, duration_s, recorded_at,
+   output_tail, plan}
+→ .keel/evidence/log.jsonl (append-only)</code></pre>
+    <p>Hợp lệ khi: <code>exit_code == 0</code>, <code>head</code> bằng commit được kiểm, và <code>dirty == false</code> (bỏ qua file chưa track và <code>.keel/</code>).</p></div>
+  <div class="card"><h3>Hai lớp kiểm khi push</h3>
+    <ol>
+      <li><b>Hook pre-bash</b> (lệnh Claude chạy): <code>git push</code> / <code>glab mr create</code> / <code>gh pr create</code> → evidence cho <b>HEAD</b>.</li>
+      <li><b>Git pre-push</b> (mọi lệnh push): với <b>từng nhánh được push</b>, tìm trong <code>log.jsonl</code> bản ghi pass, sạch, đúng <b>SHA được push</b>.</li>
+    </ol>
+    <p>Kết quả theo chế độ của nhánh: <span class="pill p-warn">warn</span> in cảnh báo · <span class="pill p-bad">block</span> chặn · <span class="pill p-ok">off</span> bỏ qua (mặc định cho <code>spike/*</code>).</p></div>
+</div>
+<div class="tbl"><table>
+<tr><th>Tình huống khi push</th><th>warn</th><th>block</th></tr>
+<tr><td>Commit chưa có evidence pass và sạch</td><td><span class="pill p-warn">cảnh báo</span></td><td><span class="pill p-bad">chặn</span></td></tr>
+<tr><td>Push thẳng lên nhánh bảo vệ</td><td><span class="pill p-warn">cảnh báo</span></td><td><span class="pill p-bad">chặn</span></td></tr>
+<tr><td>Force push hoặc xoá nhánh bảo vệ</td><td><span class="pill p-bad">chặn</span></td><td><span class="pill p-bad">chặn</span></td></tr>
+<tr><td>Force push nhánh thường</td><td><span class="pill p-warn">cảnh báo</span></td><td><span class="pill p-warn">cảnh báo</span></td></tr>
+<tr><td>Claude chạy <code>git push --no-verify</code></td><td><span class="pill p-warn">cảnh báo</span></td><td><span class="pill p-bad">chặn</span></td></tr>
+</table></div>
+
+<!-- 6 -->
+<h2 id="loop"><span class="n">6</span>Vòng lặp nhanh: affected · mutate · proof</h2>
+<p class="sub">Ba công cụ để vừa nhanh vừa kỹ: chạy ít test hơn trong lúc code, nhưng chứng minh được test đủ mạnh và bug là thật.</p>
+<figure>
+<svg viewBox="0 0 960 200" role="img" aria-labelledby="f4t">
+  <title id="f4t">Vòng lặp affected, mutate, proof và evidence</title>
+  <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect x="20" y="30" width="200" height="140" rx="10" class="box-a"/>
+  <text x="120" y="56" text-anchor="middle" class="t-md t-b">keel affected --run</text>
+  <text x="34" y="82" class="t-sm">diff so với merge-base</text>
+  <text x="34" y="102" class="t-sm">→ đồ thị import Python</text>
+  <text x="34" y="122" class="t-sm">→ chỉ file test liên quan</text>
+  <text x="34" y="142" class="t-sm">mỗi lần sửa · vài giây</text>
+  <text x="34" y="160" class="t-sm" style="fill:var(--warn)">không ghi evidence</text>
+  <path class="ln" d="M220,100 H260" marker-end="url(#ah4)"/>
+  <rect x="260" y="30" width="210" height="140" rx="10" class="box-w"/>
+  <text x="365" y="56" text-anchor="middle" class="t-md t-b">keel mutate</text>
+  <text x="274" y="82" class="t-sm">bản sai trên dòng vừa sửa:</text>
+  <text x="274" y="102" class="t-sm">&gt;= → &lt; · and → or · 18 → 19</text>
+  <text x="274" y="122" class="t-sm">return x → return None …</text>
+  <text x="274" y="142" class="t-sm">sống sót = test còn hở</text>
+  <text x="274" y="160" class="t-sm">khôi phục file đúng từng byte</text>
+  <path class="ln" d="M470,100 H510" marker-end="url(#ah4)"/>
+  <rect x="510" y="30" width="210" height="140" rx="10" class="box-b"/>
+  <text x="615" y="56" text-anchor="middle" class="t-md t-b">review + proof</text>
+  <text x="524" y="82" class="t-sm">spec + standards song song</text>
+  <text x="524" y="102" class="t-sm">bug-prover → test đỏ</text>
+  <text x="524" y="122" class="t-sm">keel proof run:</text>
+  <text x="524" y="142" class="t-sm">fail = bug thật · pass = bỏ</text>
+  <text x="524" y="160" class="t-sm">lỗi import = proof hỏng</text>
+  <path class="ln" d="M720,100 H760" marker-end="url(#ah4)"/>
+  <rect x="760" y="30" width="180" height="140" rx="10" class="box-ok"/>
+  <text x="850" y="56" text-anchor="middle" class="t-md t-b">/keel:test</text>
+  <text x="774" y="82" class="t-sm">cả suite, 1 lần</text>
+  <text x="774" y="102" class="t-sm">→ evidence cho HEAD</text>
+  <text x="774" y="122" class="t-sm">→ /keel:ship</text>
+</svg>
+<figcaption>Hình 4. <code>affected</code> chạy cả suite khi thay đổi chạm vào pyproject, file lock, requirements, cấu hình pytest hay conftest gốc. Mutation chỉ chạy test bị ảnh hưởng bởi file bị đột biến, với cache bytecode tạm để không dùng nhầm file .pyc cũ.</figcaption>
+</figure>
+
+<!-- 7 -->
+<h2 id="config"><span class="n">7</span>Cấu hình, công tắc, tự bảo vệ</h2>
+<div class="grid2">
+  <div class="card"><h3>Thứ tự ưu tiên (sau ghi đè trước)</h3>
+    <ol><li>Mặc định trong code</li><li><code>~/.config/keel/config.json</code> (mọi repo)</li><li><code>&lt;repo&gt;/.keel/config.json</code> (repo này)</li><li>Biến môi trường <code>KEEL_GATE_MODE</code></li></ol>
+    <p>Chế độ gate của một nhánh: <code>env</code> › mẫu đầu tiên khớp trong <code>branch_modes</code> › <code>gate_mode</code>.</p></div>
+  <div class="card"><h3>Các khoá</h3>
+<pre><code>{
+  "enabled": true,
+  "guard": {"enabled": true},
+  "gate_mode": "warn",
+  "branch_modes": {"spike/*": "off",
+    "explore/*": "off", "experiment/*": "off"},
+  "protected_branches": ["main","master",
+    "develop","production","release/*"],
+  "audit": {"enabled": true, "log_commands": false},
+  "session_context": true,
+  "language": "vi",
+  "test_command": "uv run pytest -q"
+}</code></pre></div>
+</div>
+<div class="tbl"><table>
+<tr><th>Công tắc</th><th>Bật</th><th>Tắt</th><th>Claude tự tắt được?</th></tr>
+<tr><td><code>all</code></td><td>mọi hook chạy</td><td>mọi hook nghỉ (skill vẫn dùng được)</td><td><span class="pill p-bad">không</span></td></tr>
+<tr><td><code>guard</code></td><td>chặn/cảnh báo lệnh nguy hiểm</td><td>không chặn</td><td><span class="pill p-bad">không</span></td></tr>
+<tr><td><code>gate</code></td><td><code>warn</code> / <code>block</code></td><td><code>off</code></td><td><span class="pill p-bad">không</span> (được nâng lên <code>block</code>)</td></tr>
+<tr><td><code>audit</code></td><td>ghi audit log</td><td>không ghi</td><td><span class="pill p-bad">không</span></td></tr>
+<tr><td><code>context</code></td><td>trạng thái đầu phiên</td><td>không đưa vào context</td><td><span class="pill p-ok">được</span></td></tr>
+</table></div>
+<div class="note"><b>Tự bảo vệ:</b> nếu <b>Claude</b> chạy lệnh tắt hay nới lớp giám sát (<code>keel toggle guard off</code>, <code>keel gate off</code>…), hook sẽ chặn. Luật này vẫn hiệu lực ngay cả khi công tắc tổng đang tắt. Claude sửa file config của Keel thì Claude Code hỏi bạn trước. Bạn tự tắt bằng dấu <code>!</code> ở đầu ô chat (<code>! keel toggle guard off</code>), hoặc gõ trong terminal.</div>
+
+<!-- 8 -->
+<h2 id="data"><span class="n">8</span>Dữ liệu trên đĩa</h2>
+<div class="tbl"><table>
+<tr><th>Đường dẫn</th><th>Nội dung</th><th>Commit?</th></tr>
+<tr><td><code>.keel/plans/&lt;dir&gt;/plan.md · brief.md · decision.md</code></td><td>kế hoạch, yêu cầu đã làm rõ, quyết định thiết kế</td><td><span class="pill p-ok">nên</span></td></tr>
+<tr><td><code>.keel/research/*.md</code></td><td>ghi chú tra cứu có nguồn</td><td><span class="pill p-ok">nên</span></td></tr>
+<tr><td><code>.keel/config.json</code></td><td>cấu hình riêng của repo</td><td><span class="pill p-ok">nên</span></td></tr>
+<tr><td><code>.keel/evidence/latest.json · log.jsonl</code></td><td>bằng chứng test theo máy</td><td><span class="pill p-info">gitignore</span></td></tr>
+<tr><td><code>.keel/cache/imports.json · mutate-backup/</code></td><td>cache đồ thị import, bản sao lưu khi mutate</td><td><span class="pill p-info">gitignore</span></td></tr>
+<tr><td><code>.keel/proofs/test_proof_*.py</code></td><td>test chứng minh bug (chuyển vào tests/ khi sửa)</td><td><span class="pill p-info">gitignore</span></td></tr>
+<tr><td><code>.keel/handoff/*.md</code></td><td>ghi chú bàn giao giữa các phiên</td><td><span class="pill p-info">gitignore</span></td></tr>
+<tr><td><code>.git/hooks/pre-push</code> (+ <code>pre-push.keel-prev</code>)</td><td>git hook của Keel (và hook cũ nếu dùng <code>--chain</code>)</td><td>không thuộc repo</td></tr>
+<tr><td><code>~/.config/keel/config.json</code></td><td>cấu hình chung mọi repo</td><td>—</td></tr>
+<tr><td><code>~/.local/state/keel/audit/YYYY-MM-DD.jsonl</code></td><td>audit: tool, skill, subagent, quyết định gate. Không ghi nội dung prompt, không ghi tham số lệnh.</td><td>—</td></tr>
+<tr><td><code>~/.local/bin/keel</code></td><td>lệnh ngắn, trỏ tới bản plugin đang cài</td><td>—</td></tr>
+</table></div>
+
+<!-- 9 -->
+<h2 id="perf"><span class="n">9</span>Hiệu năng</h2>
+<p class="sub">Đo bằng <code>keel bench</code>: mỗi lần một process mới, đúng cách Claude Code gọi hook. Mức sàn (<code>python3 -c pass</code>) khoảng 19–20 ms.</p>
+<div class="tbl"><table>
+<tr><th>Kịch bản (p50)</th><th>0.3.0</th><th>0.4.0+</th><th>Chi phí riêng của Keel</th></tr>
+<tr><td><code>ls</code>, <code>uv run pytest</code>, <code>git status</code> (đa số lệnh)</td><td>~84 ms</td><td>~25 ms</td><td>~65 → <b>~6 ms</b></td></tr>
+<tr><td>Edit file thường</td><td>~72 ms</td><td>~22 ms</td><td>~53 → <b>~3 ms</b></td></tr>
+<tr><td><code>git push</code> (ship gate), <code>rm -rf ~</code></td><td>~84 ms</td><td>~54 ms</td><td>~65 → ~35 ms</td></tr>
+<tr><td>audit (chạy nền), session-start</td><td>~77–83 ms</td><td>~53 ms</td><td>~60 → ~34 ms</td></tr>
+</table></div>
+<p>Cách làm: đường nhanh không import gì; nhánh hiện tại đọc từ <code>.git/HEAD</code> thay vì gọi <code>git</code>; không dùng <code>dataclasses</code> hay <code>typing</code> lúc khởi động; chỉ import <code>subprocess</code> khi cần. Token luôn nạp mỗi phiên khoảng 2.440 (đo bằng <code>keel bench --tokens</code>). So với hook khác: <code>keel bench --compare "&lt;lệnh hook khác&gt;"</code>.</p>
+
+<!-- 10 -->
+<h2 id="models"><span class="n">10</span>Dùng với model và công cụ khác</h2>
+<p class="sub">Trả lời ngắn: <b>mọi model Claude trong Claude Code dùng được đầy đủ</b>. Với công cụ khác, phần CLI và git hook dùng được ngay; skill cần chép sang định dạng chỉ dẫn của công cụ đó; hook cần một lớp chuyển đổi nhỏ.</p>
+<div class="tbl"><table>
+<tr><th>Thành phần</th><th>Claude Code, mọi model Claude</th><th>Claude Agent SDK</th><th>Agent CLI khác (Codex, Gemini CLI, Cursor…)</th><th>Người / CI</th></tr>
+<tr><td>Skill (<code>SKILL.md</code>)</td><td><span class="pill p-ok">đầy đủ</span></td><td><span class="pill p-ok">nạp được</span> qua tuỳ chọn plugin/skill của SDK</td><td><span class="pill p-warn">chép tay</span> vào file chỉ dẫn của công cụ (vd. <code>AGENTS.md</code>); dùng thẳng nếu công cụ hỗ trợ định dạng Agent Skills</td><td>đọc như tài liệu quy trình</td></tr>
+<tr><td>Subagent (<code>agents/*.md</code>)</td><td><span class="pill p-ok">đầy đủ</span></td><td><span class="pill p-ok">có</span></td><td><span class="pill p-warn">chép prompt</span> nếu công cụ có agent con</td><td>—</td></tr>
+<tr><td>Hook Claude Code (guard, gate, audit, context)</td><td><span class="pill p-ok">đầy đủ</span></td><td><span class="pill p-ok">có</span> khi nạp plugin</td><td><span class="pill p-warn">cần adapter</span>: logic nằm ở <code>guard_rules.analyze(command)</code>, độc lập với giao thức hook</td><td>—</td></tr>
+<tr><td>Git pre-push hook</td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span>: git chạy nó, bất kể ai push</td><td><span class="pill p-ok">có</span></td></tr>
+<tr><td>CLI <code>keel</code> (evidence, affected, mutate, proof, init, state)</td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span>: chỉ là lệnh shell</td><td><span class="pill p-ok">có</span></td></tr>
+<tr><td>Plan, evidence, proof (file)</td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span></td><td><span class="pill p-ok">có</span>: Markdown và JSON</td><td><span class="pill p-ok">có</span></td></tr>
+</table></div>
+<div class="grid2">
+  <div class="card"><h3>Đổi model trong Claude Code</h3>
+    <ul>
+      <li>Đổi model chính bằng <code>/model</code>; skill và hook không phụ thuộc model.</li>
+      <li>Agent đang để <code>model: inherit</code>. Có thể ghim riêng, ví dụ reviewer dùng model nhanh, <code>bug-prover</code> dùng model mạnh: sửa dòng <code>model:</code> trong <code>agents/*.md</code>.</li>
+      <li>Model nhỏ theo hướng dẫn trong skill kém chặt chẽ hơn, nhưng hook và git hook vẫn cưỡng chế như nhau. Đó là lý do lớp chặn nằm ở code chứ không ở prose.</li>
+    </ul></div>
+  <div class="card"><h3>Giới hạn khi mang sang nơi khác</h3>
+    <ul>
+      <li>Giao thức hook (<code>permissionDecision</code>, <code>additionalContext</code>…) là của Claude Code; công cụ khác cần adapter riêng.</li>
+      <li>Skill dùng <code>${CLAUDE_PLUGIN_ROOT}</code> để tìm CLI; nơi khác thì thay bằng <code>keel</code> (đã có trong <code>~/.local/bin</code>).</li>
+      <li><code>affected</code> và <code>mutate</code> hiện chỉ hiểu Python; stack khác thì chạy cả suite.</li>
+    </ul></div>
+</div>
+
+<!-- 11 -->
+<h2 id="skills"><span class="n">11</span>Danh mục skill và agent</h2>
+<p class="sub">Cách gọi: <span class="pill p-ok">tự động</span> Claude tự kích hoạt khi phù hợp · <span class="pill p-info">gọi hoặc nói</span> gõ <code>/keel:&lt;tên&gt;</code> hoặc nói tự nhiên · <span class="pill p-bad">chỉ bạn</span> model không tự gọi được.</p>
+<div class="tbl"><table>
+<tr><th>Skill</th><th>Cách gọi</th><th>Làm gì</th><th>Đầu ra</th></tr>
+<tr><td><code>go</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>một lệnh cho mọi việc: đọc trạng thái, chọn đường, chạy hết chuỗi</td><td>kết quả của cả chuỗi</td></tr>
+<tr><td><code>grill</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>phỏng vấn làm rõ yêu cầu, từng câu một, kèm đáp án đề xuất</td><td><code>brief.md</code></td></tr>
+<tr><td><code>brainstorm</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>so sánh 2–4 phương án, chọn một, nêu điều kiện đổi ý</td><td><code>decision.md</code></td></tr>
+<tr><td><code>plan</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>plan thành file: Done kiểm chứng được, task nhỏ viết test trước, red-team</td><td><code>plan.md</code></td></tr>
+<tr><td><code>cook</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>làm từng task theo TDD, <code>affected --run</code>, giao song song cho implementer</td><td>code + task được tick</td></tr>
+<tr><td><code>tdd</code></td><td><span class="pill p-ok">tự động</span></td><td>red → green → refactor, cấm test tautology và mock thứ đang test</td><td>—</td></tr>
+<tr><td><code>test</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>chạy cả suite bằng đúng lệnh CI, ghi evidence; vòng lặp nhanh và mutate</td><td>evidence</td></tr>
+<tr><td><code>verify</code></td><td><span class="pill p-ok">tự động</span></td><td>chạy lại kiểm chứng trong phiên trước mọi câu "xong"</td><td>output kèm trích dẫn</td></tr>
+<tr><td><code>review</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>spec + standards song song, mutate, bug-prover chứng minh từng finding</td><td>báo cáo đã xác minh</td></tr>
+<tr><td><code>debug</code></td><td><span class="pill p-ok">tự động</span></td><td>4 pha: tái hiện → thu hẹp → giả thuyết → sửa ở gốc</td><td>nguyên nhân + regression test</td></tr>
+<tr><td><code>fix</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>lối nhanh cho sửa nhỏ đã rõ, vẫn viết test trước và ghi evidence</td><td>báo cáo 3 dòng</td></tr>
+<tr><td><code>ship</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>kiểm tra trước, push, mở MR GitLab hoặc PR GitHub kèm evidence; không merge</td><td>URL MR/PR</td></tr>
+<tr><td><code>worktree</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>nhánh riêng trong git worktree, baseline test, làm song song</td><td>thư mục worktree</td></tr>
+<tr><td><code>handoff</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>ghi chú bàn giao để phiên khác làm tiếp từ đầu</td><td><code>.keel/handoff/*.md</code></td></tr>
+<tr><td><code>retro</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>rút kinh nghiệm từ audit log, đề xuất cải thiện môi trường</td><td>tối đa 7 đề xuất</td></tr>
+<tr><td><code>research</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>tra cứu từ nguồn gốc (code đúng phiên bản, docs chính thức)</td><td><code>.keel/research/*.md</code></td></tr>
+<tr><td><code>toggle</code></td><td><span class="pill p-bad">chỉ bạn</span></td><td>xem và bật/tắt công tắc; việc tắt phải do bạn gõ <code>!</code></td><td>bảng trạng thái</td></tr>
+</table></div>
+<div class="tbl"><table>
+<tr><th>Agent</th><th>Ai gọi</th><th>Quyền</th><th>Việc</th></tr>
+<tr><td><code>implementer</code></td><td>cook</td><td>đầy đủ</td><td>làm đúng một task theo TDD; không commit, không sửa plan</td></tr>
+<tr><td><code>spec-reviewer</code></td><td>review</td><td>chỉ đọc</td><td>đối chiếu với Done: MET / PARTIAL / MISSING, phát hiện làm thừa</td></tr>
+<tr><td><code>standards-reviewer</code></td><td>review</td><td>chỉ đọc</td><td>bug, test yếu, bảo mật, dữ liệu, hiệu năng, quy ước</td></tr>
+<tr><td><code>bug-prover</code></td><td>review</td><td>chỉ ghi vào <code>.keel/proofs/</code></td><td>biến nghi vấn thành test đỏ; không có test đỏ thì không tính là bug</td></tr>
+</table></div>
+
+<!-- 12 -->
+<h2 id="enable"><span class="n">12</span>Cần bật và thiết lập gì</h2>
+<div class="note"><b>Không có skill nào phải bật riêng.</b> Cả 17 skill và 4 agent bật cùng plugin. Khác với sdlc-harness, Keel không có skill nào tắt sẵn. Mình đã thử thiết lập <code>skillOverrides</code> của Claude Code: nó <b>không</b> ẩn được từng skill của plugin, nên muốn bớt skill thì xoá thư mục skill trong repo Keel rồi phát hành bản mới, hoặc tắt cả plugin.</div>
+<div class="grid2">
+  <div class="card"><h3>Bắt buộc, một lần</h3>
+    <ul class="check">
+      <li>Cài plugin: <code>claude plugin install keel@keel</code> (đã xong trên máy này).</li>
+      <li>Mở <b>phiên Claude Code mới</b> sau mỗi lần cài hoặc cập nhật.</li>
+    </ul>
+    <h3>Nên làm, cho mỗi repo</h3>
+    <ul class="check">
+      <li><code>keel init</code>: lệnh test, nhánh bảo vệ, pre-push hook. Repo đã có hook khác thì dùng <code>--chain</code>.</li>
+      <li>Tắt <code>hs</code> ở repo đang cài nó: <code>claude plugin disable hs@hs-local</code>, để tránh trùng skill và hook.</li>
+      <li>Thêm <code>"release-*"</code> vào nhánh bảo vệ nếu team dùng nhánh dạng <code>release-…</code>.</li>
+    </ul></div>
+  <div class="card"><h3>Tuỳ chọn, mở thêm khả năng</h3>
+    <ul class="check">
+      <li><code>glab</code> + <code>glab auth login</code>: <code>/keel:ship</code> mở MR GitLab bằng một lệnh.</li>
+      <li>Rule allow <code>Bash(keel *)</code> và <code>Bash(python3 */keel/scripts/keel.py *)</code>: bớt hỏi quyền.</li>
+      <li><code>KEEL_GATE_MODE=block claude</code>: một phiên làm việc nghiêm khi sắp release.</li>
+      <li><code>branch_modes</code>: ví dụ <code>"hotfix/*": "block"</code>.</li>
+      <li>Ghim model cho agent: dòng <code>model:</code> trong <code>agents/*.md</code>.</li>
+      <li>Gộp các skill cá nhân (<code>bao-cao-khhd</code>, <code>e30-task</code>, <code>idp-engine</code>, <code>document-intake</code>) vào Keel để chúng đi theo bạn trên mọi máy. Hiện chúng vẫn chạy riêng từ <code>~/.claude/skills</code>.</li>
+    </ul></div>
+</div>
+
+<!-- 13 -->
+<h2 id="limits"><span class="n">13</span>Giới hạn</h2>
+<ul>
+  <li>Bộ phân tích lệnh Bash là best-effort: không đọc bên trong <code>$(…)</code>, <code>eval</code>, alias hay script được gọi. Đây là lưới an toàn, không phải sandbox; hãy giữ các rule permission <code>ask</code>/<code>deny</code> trong <code>settings.json</code>.</li>
+  <li>Hook Claude Code chỉ thấy lệnh Claude chạy. Git pre-push thấy mọi lần push, nhưng chỉ ở clone đã cài, và <code>--no-verify</code> bỏ qua được.</li>
+  <li>Gate kiểm "có bằng chứng hay không", không chống được gian lận cố ý (ví dụ ghi evidence bằng lệnh <code>true</code>). Evidence nằm trên máy và chưa có bước kiểm trên CI.</li>
+  <li><code>affected</code> không thấy import động (<code>importlib</code>) hay phụ thuộc vào file dữ liệu. Vì thế cả suite vẫn bắt buộc trước khi ship.</li>
+  <li><code>affected</code>, <code>mutate</code> và <code>proof</code> đã được kiểm với unittest. Đường chạy pytest thật chưa được kiểm trên máy này vì máy chưa có pytest.</li>
+  <li>Có mutant tương đương (đổi code mà không đổi hành vi). Mutant loại đó sống sót là bình thường.</li>
+</ul>
+
+<footer>Keel 0.5.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
+</div>
+<script>
+(function () {
+  var btn = document.getElementById('themeBtn');
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem('keel-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  btn.addEventListener('click', function () {
+    var cur = root.getAttribute('data-theme');
+    if (!cur) cur = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var next = cur === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('keel-theme', next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>

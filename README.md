@@ -8,6 +8,8 @@ Toàn bộ được viết mới, chỉ dùng thư viện chuẩn của Python �
 
 📘 **Hướng dẫn đầy đủ:** [docs/HUONG-DAN.md](docs/HUONG-DAN.md) gồm cài đặt, từng skill, hook, cấu hình, CLI, audit log, kịch bản làm việc thật, mẹo, cách mở rộng và cập nhật.
 
+🏗️ **Kiến trúc:** [docs/kien-truc.html](docs/kien-truc.html) (tải về rồi mở bằng trình duyệt): sơ đồ các lớp, luồng hook, evidence, vòng lặp test, cấu hình, hiệu năng, dùng với model khác, danh mục skill.
+
 ## Cài đặt
 
 Từ GitHub (repo private nên dùng URL SSH; máy cần SSH key đã thêm vào GitHub):
