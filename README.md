@@ -8,6 +8,15 @@ Toàn bộ được viết mới, chỉ dùng thư viện chuẩn của Python �
 
 ## Cài đặt
 
+Từ GitHub (repo private: máy cần quyền đọc repo qua SSH key hoặc `gh auth login`):
+
+```bash
+claude plugin marketplace add nguyenddung/keel-harness
+claude plugin install keel@keel
+```
+
+Hoặc từ bản clone trên máy:
+
 ```bash
 claude plugin marketplace add ~/code/keel
 claude plugin install keel@keel
