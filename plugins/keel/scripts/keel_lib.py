@@ -13,6 +13,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    # Master switch: false turns every Keel hook into a no-op (skills still work).
+    "enabled": True,
+    # Safety guard: refuses dangerous Bash commands and warns on risky ones.
+    "guard": {"enabled": True},
+    # The short status block injected at session start.
+    "session_context": True,
     # "warn": a missing process step prints a warning and lets the action run.
     # "block": the same check refuses the action. Dangerous commands are always refused.
     "gate_mode": "warn",
@@ -107,6 +113,25 @@ def load_config(project_root: Optional[Path]) -> dict:
     return cfg
 
 
+def project_config_path(project_root: Path) -> Path:
+    return project_root / KEEL_DIR / "config.json"
+
+
+def write_config_value(path: Path, dotted_key: str, value: Any) -> dict:
+    """Set one key (e.g. "audit.enabled") in a JSON config file, creating it if needed."""
+    data = _read_json(path) or {}
+    node = data
+    parts = dotted_key.split(".")
+    for part in parts[:-1]:
+        if not isinstance(node.get(part), dict):
+            node[part] = {}
+        node = node[part]
+    node[parts[-1]] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return data
+
+
 def is_protected(branch: Optional[str], patterns: list[str]) -> bool:
     if not branch:
         return False
@@ -190,7 +215,8 @@ def active_plans(root: Path) -> list[tuple[str, str]]:
 def audit_write(record: dict, cfg: Optional[dict] = None) -> None:
     """Append one JSON line to today's audit file. Never raises."""
     try:
-        if cfg is not None and not cfg.get("audit", {}).get("enabled", True):
+        if cfg is not None and (not cfg.get("enabled", True)
+                                or not cfg.get("audit", {}).get("enabled", True)):
             return
         d = state_dir() / "audit"
         d.mkdir(parents=True, exist_ok=True)

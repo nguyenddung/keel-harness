@@ -8,6 +8,12 @@
   keel.py evidence status               does recorded evidence cover HEAD?
   keel.py audit [--days N]              summarise the local audit log
   keel.py doctor                        check the environment and config
+  keel.py status                        show every switch and where its value comes from
+  keel.py toggle <part> [on|off] [--repo]
+                                        part: all | guard | gate | audit | context
+                                        no on/off = flip; --repo = only this repo
+  keel.py gate <warn|block|off> [--repo]
+  keel.py install-cli                   put a `keel` command in ~/.local/bin
 """
 from __future__ import annotations
 
@@ -217,6 +223,112 @@ def doctor(_args) -> int:
     return 0 if ok else 1
 
 
+# ── switches ────────────────────────────────────────────────────────────────
+
+# part -> (config key, value when on, value when off, label)
+SWITCHES = {
+    "all": ("enabled", True, False, "Keel (công tắc tổng)"),
+    "guard": ("guard.enabled", True, False, "Guard chặn lệnh nguy hiểm"),
+    "gate": ("gate_mode", "warn", "off", "Gate quy trình (evidence, nhánh bảo vệ)"),
+    "audit": ("audit.enabled", True, False, "Audit log"),
+    "context": ("session_context", True, False, "Trạng thái đầu phiên"),
+}
+
+
+def _get(cfg: dict, dotted: str):
+    node = cfg
+    for part in dotted.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
+def _is_on(part: str, value) -> bool:
+    return value != "off" if part == "gate" else bool(value)
+
+
+def _target_path(args) -> Path:
+    if getattr(args, "repo", False):
+        return kl.project_config_path(_root())
+    return kl.user_config_path()
+
+
+def status(_args) -> int:
+    root = kl.repo_root(Path.cwd())
+    cfg = kl.load_config(root)
+    master = cfg.get("enabled", True)
+    print(f"Keel {'BẬT' if master else 'TẮT'}" + ("" if master else "  (mọi hook đang nghỉ)"))
+    for part, (key, _on, _off, label) in SWITCHES.items():
+        if part == "all":
+            continue
+        value = _get(cfg, key)
+        on = _is_on(part, value) and master
+        extra = f" ({value})" if part == "gate" else ""
+        print(f"  {'●' if on else '○'} {part:8} {'on ' if _is_on(part, value) else 'off'}{extra:9} {label}")
+    print(f"\nuser config:    {kl.user_config_path()}")
+    if root:
+        print(f"project config: {kl.project_config_path(root)}"
+              f"{'' if kl.project_config_path(root).exists() else ' (chưa có)'}")
+    if os.environ.get("KEEL_GATE_MODE"):
+        print(f"env: KEEL_GATE_MODE={os.environ['KEEL_GATE_MODE']} (ghi đè gate)")
+    return 0
+
+
+def _set_switch(part: str, turn_on: bool, args) -> int:
+    key, on_val, off_val, label = SWITCHES[part]
+    path = _target_path(args)
+    kl.write_config_value(path, key, on_val if turn_on else off_val)
+    kl.audit_write({"event": "toggle", "part": part, "on": turn_on, "file": str(path),
+                    "cwd": str(Path.cwd())})
+    print(f"{label}: {'BẬT' if turn_on else 'TẮT'}  → {path}")
+    if part != "all" and turn_on and not kl.load_config(kl.repo_root(Path.cwd())).get("enabled", True):
+        print("  lưu ý: công tắc tổng đang TẮT, bật bằng: keel toggle all on")
+    return 0
+
+
+def toggle(args) -> int:
+    part = args.part
+    if part not in SWITCHES:
+        sys.exit(f"keel: part must be one of {', '.join(SWITCHES)}")
+    if args.state in ("on", "off"):
+        turn_on = args.state == "on"
+    elif args.state is None:
+        cfg = kl.load_config(kl.repo_root(Path.cwd()))
+        turn_on = not _is_on(part, _get(cfg, SWITCHES[part][0]))
+    else:
+        sys.exit("keel: state must be on or off")
+    return _set_switch(part, turn_on, args)
+
+
+def gate(args) -> int:
+    path = _target_path(args)
+    kl.write_config_value(path, "gate_mode", args.mode)
+    kl.audit_write({"event": "toggle", "part": "gate", "mode": args.mode, "file": str(path),
+                    "cwd": str(Path.cwd())})
+    print(f"Gate quy trình: {args.mode}  → {path}")
+    return 0
+
+
+LAUNCHER_MARK = "# keel-launcher"
+
+
+def launcher_path() -> Path:
+    return Path.home() / ".local" / "bin" / "keel"
+
+
+def install_cli(_args) -> int:
+    target = launcher_path()
+    if target.exists() and LAUNCHER_MARK not in target.read_text(errors="ignore"):
+        sys.exit(f"keel: {target} already exists and was not written by Keel; leaving it alone")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f'#!/bin/sh\n{LAUNCHER_MARK}\nexec python3 "{Path(__file__).resolve()}" "$@"\n',
+                      encoding="utf-8")
+    target.chmod(0o755)
+    print(f"installed {target} → {Path(__file__).resolve()}")
+    if str(target.parent) not in os.environ.get("PATH", "").split(os.pathsep):
+        print(f"  lưu ý: {target.parent} chưa có trong PATH")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="keel", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -235,6 +347,12 @@ def main(argv=None) -> int:
     a = sub.add_parser("audit"); a.add_argument("--days", type=int, default=7); a.add_argument("--project")
     a.set_defaults(fn=audit)
     a = sub.add_parser("doctor"); a.set_defaults(fn=doctor)
+    a = sub.add_parser("status"); a.set_defaults(fn=status)
+    a = sub.add_parser("toggle"); a.add_argument("part"); a.add_argument("state", nargs="?")
+    a.add_argument("--repo", action="store_true"); a.set_defaults(fn=toggle)
+    a = sub.add_parser("gate"); a.add_argument("mode", choices=["warn", "block", "off"])
+    a.add_argument("--repo", action="store_true"); a.set_defaults(fn=gate)
+    a = sub.add_parser("install-cli"); a.set_defaults(fn=install_cli)
 
     args = p.parse_args(argv)
     return args.fn(args)

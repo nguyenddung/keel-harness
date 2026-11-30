@@ -1,7 +1,10 @@
 {
+  "enabled": true,
+  "guard": { "enabled": true },
   "gate_mode": "warn",
   "protected_branches": ["main", "master", "develop", "production", "release/*"],
   "audit": { "enabled": true, "log_commands": false },
+  "session_context": true,
   "language": "vi",
   "test_command": "uv run pytest -q"
 }

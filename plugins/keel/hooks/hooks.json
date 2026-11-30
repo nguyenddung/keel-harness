@@ -22,6 +22,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/keel_hook.py\" pre-edit",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

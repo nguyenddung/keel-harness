@@ -97,6 +97,19 @@ class GuardRulesTest(unittest.TestCase):
     def test_unbalanced_quotes_do_not_crash(self):
         gr.analyze("echo 'oops", ctx())
 
+    def test_claude_cannot_loosen_keel(self):
+        for cmd in ("keel toggle guard off", "keel toggle all off", "keel toggle audit off --repo",
+                    "python3 /x/scripts/keel.py toggle gate off", "keel gate off", "keel gate warn",
+                    "cd repo && keel toggle guard off"):
+            with self.subTest(cmd=cmd):
+                self.assertIn((gr.DENY, gr.SELF_DISABLE_RULE), levels(cmd))
+
+    def test_claude_may_tighten_keel(self):
+        for cmd in ("keel toggle guard on", "keel toggle all on", "keel gate block",
+                    "keel toggle context off", "keel status", "keel toggle guard"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(set(), levels(cmd))
+
 
 class RepoTestCase(unittest.TestCase):
     """A throwaway git repo on a feature branch, with an isolated state dir."""
@@ -203,6 +216,41 @@ class HookTest(RepoTestCase):
         self.assertIn("Keel harness is active", ctx_text)
         self.assertIn("branch: feat/x", ctx_text)
 
+    def edit(self, file_path):
+        return self.hook("pre-edit", {"hook_event_name": "PreToolUse", "tool_name": "Edit",
+                                      "tool_input": {"file_path": file_path}, "cwd": str(self.root)})
+
+    def test_master_off_silences_everything_but_self_protection(self):
+        self.assertEqual(0, self.cli("toggle", "all", "off").returncode)
+        self.assertEqual({}, self.bash("rm -rf ~"))
+        self.assertEqual({}, self.bash("git push"))
+        out = self.bash("keel toggle all on && keel toggle guard off")
+        self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual({}, self.hook("session-start", {"cwd": str(self.root)}))
+
+    def test_guard_off_keeps_gate(self):
+        self.cli("toggle", "guard", "off")
+        self.assertEqual({}, self.bash("rm -rf ~"))
+        self.assertIn("no test evidence", self.bash("git push")["systemMessage"])
+
+    def test_repo_toggle_only_affects_repo(self):
+        self.cli("toggle", "gate", "off", "--repo")
+        self.assertEqual({}, self.bash("git push"))
+        cfg = json.loads((self.root / ".keel" / "config.json").read_text())
+        self.assertEqual("off", cfg["gate_mode"])
+
+    def test_context_toggle(self):
+        self.cli("toggle", "context", "off")
+        self.assertEqual({}, self.hook("session-start", {"cwd": str(self.root)}))
+
+    def test_editing_keel_config_asks_user(self):
+        for p in (str(self.root / ".keel" / "config.json"), ".keel/config.json",
+                  str(Path(self.tmp.name) / "cfg" / "keel" / "config.json")):
+            with self.subTest(path=p):
+                out = self.edit(p)
+                self.assertEqual("ask", out["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual({}, self.edit(str(self.root / "a.txt")))
+
     def test_bad_input_fails_open(self):
         proc = subprocess.run([sys.executable, str(HOOK), "pre-bash"], input="not json",
                               capture_output=True, text=True, env=self.env)
@@ -246,6 +294,37 @@ class CliTest(RepoTestCase):
 
     def test_doctor(self):
         self.assertEqual(0, self.cli("doctor").returncode)
+
+    def test_toggle_flip_and_status(self):
+        out = self.cli("status").stdout
+        self.assertIn("Keel BẬT", out)
+        self.assertIn("● guard", out)
+        self.cli("toggle", "guard")                       # flip → off
+        self.assertIn("○ guard", self.cli("status").stdout)
+        self.cli("toggle", "guard")                       # flip → on
+        self.assertIn("● guard", self.cli("status").stdout)
+        self.cli("gate", "block")
+        self.assertIn("(block)", self.cli("status").stdout)
+        self.cli("toggle", "all", "off")
+        self.assertIn("Keel TẮT", self.cli("status").stdout)
+        user_cfg = json.loads((Path(self.tmp.name) / "cfg" / "keel" / "config.json").read_text())
+        self.assertEqual({"enabled": False, "guard": {"enabled": True}, "gate_mode": "block"}, user_cfg)
+
+    def test_toggle_rejects_unknown_part(self):
+        self.assertNotEqual(0, self.cli("toggle", "nope", "on").returncode)
+
+    def test_install_cli_respects_foreign_file(self):
+        home = Path(self.tmp.name) / "home"
+        (home / ".local" / "bin").mkdir(parents=True)
+        self.env["HOME"] = str(home)
+        out = self.cli("install-cli")
+        self.assertEqual(0, out.returncode, out.stderr)
+        launcher = home / ".local" / "bin" / "keel"
+        self.assertIn("keel-launcher", launcher.read_text())
+        self.assertTrue(os.access(launcher, os.X_OK))
+        launcher.write_text("#!/bin/sh\necho mine\n")
+        self.assertNotEqual(0, self.cli("install-cli").returncode)
+        self.assertEqual("#!/bin/sh\necho mine\n", launcher.read_text())
 
 
 if __name__ == "__main__":

@@ -71,6 +71,19 @@ Lệnh nguy hiểm luôn bị chặn dù `gate_mode` là gì. Nếu chính hook 
 
 **Riêng tư:** audit log không ghi nội dung prompt (chỉ độ dài), và với Bash chỉ ghi tên chương trình + subcommand (ví dụ `git push`), không ghi tham số. Muốn ghi đủ lệnh thì đặt `audit.log_commands: true`.
 
+## Nút bật/tắt
+
+`/keel:toggle` (trong Claude Code) hoặc `keel status` (trong terminal) để xem trạng thái. Có 5 công tắc: `all` (tổng), `guard`, `gate`, `audit`, `context`.
+
+```text
+keel toggle all off          # tắt toàn bộ hook Keel
+keel toggle guard            # đảo trạng thái guard
+keel gate block              # gate chặn thật (warn | block | off)
+keel toggle audit off --repo # chỉ cho repo hiện tại
+```
+
+Claude **không được tự tắt** `all`/`guard`/`gate`/`audit`: hook sẽ chặn. Bạn tự gõ với dấu `!`, ví dụ `! keel toggle guard off`. Chi tiết ở [mục 8.5 của hướng dẫn](docs/HUONG-DAN.md#85-nút-bậttắt).
+
 ## Cấu hình
 
 Thứ tự ưu tiên tăng dần: mặc định → `~/.config/keel/config.json` → `<repo>/.keel/config.json` → biến môi trường `KEEL_GATE_MODE`.
@@ -127,7 +140,7 @@ Cấu trúc:
 .claude-plugin/marketplace.json
 plugins/keel/
   .claude-plugin/plugin.json
-  skills/<tên>/SKILL.md      15 skill
+  skills/<tên>/SKILL.md      16 skill
   agents/*.md                implementer, spec-reviewer, standards-reviewer
   hooks/hooks.json           đăng ký hook
   hooks/keel_hook.py         entry point: pre-bash | audit | session-start

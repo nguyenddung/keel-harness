@@ -17,6 +17,9 @@ from pathlib import Path
 from typing import Callable, Optional
 
 DENY, GATE, WARN = "deny", "gate", "warn"
+SELF_DISABLE_RULE = "keel-self-disable"
+# Switches only the user may loosen. Claude may turn them on, never off.
+OVERSIGHT_PARTS = {"all", "guard", "gate", "audit"}
 
 SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
 PREFIXES = {"sudo", "nohup", "time", "command", "exec", "nice", "doas"}
@@ -203,10 +206,37 @@ def check_git(words: list[str], ctx: Context) -> list[Finding]:
     return []
 
 
+def check_keel_cli(words: list[str]) -> list[Finding]:
+    """Refuse a Claude-run keel command that loosens Keel's own oversight."""
+    args = [w for w in words if not w.startswith("-")]
+    if "toggle" in args:
+        rest = args[args.index("toggle") + 1:]
+        if any(p in OVERSIGHT_PARTS for p in rest) and "off" in rest:
+            part = next(p for p in rest if p in OVERSIGHT_PARTS)
+            return [Finding(DENY, SELF_DISABLE_RULE,
+                            f"Chặn: Claude không được tự tắt '{part}' của Keel. Nếu bạn muốn tắt, "
+                            f"hãy tự gõ trong ô chat: ! keel toggle {part} off")]
+    if "gate" in args:
+        rest = args[args.index("gate") + 1:]
+        if rest and rest[0] in ("warn", "off"):
+            return [Finding(DENY, SELF_DISABLE_RULE,
+                            f"Chặn: Claude không được tự nới gate. Nếu bạn muốn, hãy tự gõ: ! keel gate {rest[0]}")]
+    return []
+
+
+def _is_keel_cli(words: list[str]) -> bool:
+    prog = Path(words[0]).name
+    if prog == "keel":
+        return True
+    return prog.startswith("python") and len(words) > 1 and Path(words[1]).name == "keel.py"
+
+
 def check_segment(words: list[str], ctx: Context) -> list[Finding]:
     words = strip_prefixes(words)
     if not words:
         return []
+    if _is_keel_cli(words):
+        return check_keel_cli(words[1:])
     prog = Path(words[0]).name
     if prog == "rm":
         return check_rm(words)

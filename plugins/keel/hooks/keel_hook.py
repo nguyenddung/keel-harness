@@ -53,8 +53,16 @@ def pre_bash(payload: dict) -> int:
     ctx = gr.Context(branch=branch, is_protected=lambda b: kl.is_protected(b, patterns))
 
     findings = gr.analyze(command, ctx)
+    # Claude may never switch Keel's oversight off by itself: that rule holds even
+    # when the master switch or the guard is off.
+    self_protect = [f for f in findings if f.rule == gr.SELF_DISABLE_RULE]
+    if not cfg.get("enabled", True):
+        findings = self_protect
+    elif not cfg.get("guard", {}).get("enabled", True):
+        findings = [f for f in findings if f.level == gr.GATE or f in self_protect]
 
-    if root and cfg.get("gate_mode") != "off" and gr.is_ship_command(findings, command):
+    if root and cfg.get("enabled", True) and cfg.get("gate_mode") != "off" \
+            and gr.is_ship_command(findings, command):
         ok, msg = kl.evidence_verdict(root)
         if not ok:
             findings.append(gr.Finding(gr.GATE, "ship-without-evidence", f"Keel ship gate: {msg}."))
@@ -84,6 +92,28 @@ def pre_bash(payload: dict) -> int:
     return 0
 
 
+def pre_edit(payload: dict) -> int:
+    """Ask the user before Claude edits a Keel config file (it could switch oversight off)."""
+    inp = payload.get("tool_input") or {}
+    raw = inp.get("file_path") or ""
+    if not raw:
+        return 0
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path(payload.get("cwd") or ".") / path
+    path = path.resolve()
+    user_cfg = kl.user_config_path().expanduser().resolve()
+    if path == user_cfg or (path.name == "config.json" and path.parent.name == kl.KEEL_DIR):
+        kl.audit_write({"event": "gate", "session": payload.get("session_id"),
+                        "cwd": payload.get("cwd"), "rule": "keel-config-edit",
+                        "level": "ask", "verdict": "ask"})
+        _emit({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "ask",
+            "permissionDecisionReason": "[keel] Claude muốn sửa file cấu hình Keel "
+                                        f"({path}). Bạn duyệt thì mới sửa."}})
+    return 0
+
+
 def audit(payload: dict) -> int:
     cwd = payload.get("cwd") or "."
     cfg = kl.load_config(kl.repo_root(cwd))
@@ -102,12 +132,32 @@ def audit(payload: dict) -> int:
     return 0
 
 
+LAUNCHER_MARK = "# keel-launcher"
+
+
+def _refresh_launcher() -> None:
+    """After a plugin update the cache path changes; repoint ~/.local/bin/keel if Keel wrote it."""
+    try:
+        launcher = Path.home() / ".local" / "bin" / "keel"
+        script = str(Path(__file__).resolve().parent.parent / "scripts" / "keel.py")
+        if launcher.is_file():
+            text = launcher.read_text(errors="ignore")
+            if LAUNCHER_MARK in text and script not in text:
+                launcher.write_text(f'#!/bin/sh\n{LAUNCHER_MARK}\nexec python3 "{script}" "$@"\n',
+                                    encoding="utf-8")
+    except OSError:
+        pass
+
+
 def session_start(payload: dict) -> int:
     cwd = payload.get("cwd") or "."
     root = kl.repo_root(cwd)
     cfg = kl.load_config(root)
     kl.audit_write({"event": "SessionStart", "session": payload.get("session_id"),
                     "cwd": cwd, "source": payload.get("source")}, cfg)
+    _refresh_launcher()
+    if not cfg.get("enabled", True) or not cfg.get("session_context", True):
+        return 0
     lines = [
         "Keel harness is active. Workflow: /keel:grill (align) → /keel:plan → /keel:cook (TDD) "
         "→ /keel:test (records evidence) → /keel:review → /keel:ship. Small fixes: /keel:fix.",
@@ -130,7 +180,8 @@ def session_start(payload: dict) -> int:
     return 0
 
 
-HANDLERS = {"pre-bash": pre_bash, "audit": audit, "session-start": session_start}
+HANDLERS = {"pre-bash": pre_bash, "pre-edit": pre_edit, "audit": audit,
+            "session-start": session_start}
 
 
 def main(argv: list[str]) -> int:

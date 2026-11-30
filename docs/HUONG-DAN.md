@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.1.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.2.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -13,7 +13,7 @@ Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, aud
 5. [Ba subagent](#5-ba-subagent)
 6. [Hook: lưới an toàn chạy ngầm](#6-hook-lưới-an-toàn-chạy-ngầm)
 7. [Evidence: bằng chứng test](#7-evidence-bằng-chứng-test)
-8. [Cấu hình](#8-cấu-hình)
+8. [Cấu hình và nút bật/tắt](#8-cấu-hình)
 9. [CLI `keel`](#9-cli-keel)
 10. [Audit log](#10-audit-log)
 11. [Kịch bản làm việc thật](#11-kịch-bản-làm-việc-thật)
@@ -77,7 +77,7 @@ claude plugin list                 # thấy keel@keel, enabled
 
 Mở một phiên mới trong một repo git (`cd ~/code/acc-agent-be && claude`), rồi:
 
-- gõ `/keel:` thì danh sách 15 skill hiện ra;
+- gõ `/keel:` thì danh sách 16 skill hiện ra;
 - hỏi Claude "Keel đang báo trạng thái gì?". Claude sẽ đọc được dòng `Keel harness is active…` và `Repo: … · branch: … · gate_mode: warn` mà hook đầu phiên đưa vào.
 
 Kiểm tra môi trường:
@@ -485,6 +485,9 @@ Sau mỗi tool, mỗi prompt, mỗi subagent kết thúc và cuối phiên, hook
 
 | Khoá | Mặc định | Ý nghĩa |
 |---|---|---|
+| `enabled` | `true` | công tắc tổng; `false` thì mọi hook nghỉ (mục 8.5) |
+| `guard.enabled` | `true` | chặn và cảnh báo lệnh Bash nguy hiểm |
+| `session_context` | `true` | đưa trạng thái vào context lúc đầu phiên |
 | `gate_mode` | `"warn"` | `warn`: cảnh báo · `block`: chặn · `off`: tắt gate quy trình. Lệnh nguy hiểm luôn bị chặn. |
 | `protected_branches` | `["main","master","develop","production","release/*"]` | pattern kiểu glob (`*`, `?`) |
 | `audit.enabled` | `true` | tắt audit log |
@@ -512,6 +515,53 @@ KEEL_GATE_MODE=block claude
 ```
 
 Trong phiên này, push hoặc mở MR mà thiếu evidence sẽ bị chặn thật.
+
+### 8.5. Nút bật/tắt
+
+Keel có 5 công tắc. Thay đổi có hiệu lực ngay ở lệnh tiếp theo, vì hook đọc lại config mỗi lần chạy (riêng `context` áp dụng từ phiên sau).
+
+| Công tắc | Bật | Tắt |
+|---|---|---|
+| `all` | công tắc tổng: mọi hook Keel chạy | mọi hook nghỉ (skill vẫn dùng được) |
+| `guard` | chặn lệnh nguy hiểm, cảnh báo lệnh rủi ro | không chặn, không cảnh báo |
+| `gate` | `warn` (mặc định) hoặc `block` | `off`: không gate quy trình |
+| `audit` | ghi audit log | không ghi |
+| `context` | trạng thái đầu phiên | không đưa trạng thái vào context |
+
+**Xem trạng thái:**
+
+```text
+/keel:toggle            (trong Claude Code)
+keel status             (trong terminal)
+```
+
+```
+Keel BẬT
+  ● guard    on           Guard chặn lệnh nguy hiểm
+  ● gate     on (warn)    Gate quy trình (evidence, nhánh bảo vệ)
+  ● audit    on           Audit log
+  ● context  on           Trạng thái đầu phiên
+```
+
+**Bật/tắt:**
+
+| Muốn | Trong Claude Code | Trong terminal |
+|---|---|---|
+| tắt toàn bộ Keel | `! keel toggle all off` | `keel toggle all off` |
+| bật lại | `/keel:toggle all on` | `keel toggle all on` |
+| tắt guard | `! keel toggle guard off` | `keel toggle guard off` |
+| đảo trạng thái (đang bật thì tắt và ngược lại) | `! keel toggle audit` | `keel toggle audit` |
+| gate chặn thật | `/keel:toggle gate block` | `keel gate block` |
+| gate về cảnh báo | `! keel gate warn` | `keel gate warn` |
+| chỉ áp dụng cho repo hiện tại | thêm `--repo` | thêm `--repo` |
+
+Không có `--repo`, công tắc ghi vào `~/.config/keel/config.json` và áp dụng cho mọi repo. Có `--repo`, nó ghi vào `<repo>/.keel/config.json` và chỉ áp dụng cho repo đó (ghi đè cấu hình chung).
+
+**Vì sao có lệnh phải gõ kèm `!`?** Dấu `!` ở đầu ô chat chạy lệnh thẳng trong shell của bạn, không qua Claude. Keel cố ý **không cho Claude tự tắt** `all`, `guard`, `gate`, `audit`, hay hạ `gate` về `warn`/`off`. Nếu Claude chạy những lệnh đó, hook sẽ chặn. Claude sửa file config của Keel thì Claude Code sẽ hỏi bạn trước. Lý do: một agent không được tự gỡ lớp giám sát chính nó. Bật lên, hay chuyển sang `block`, thì Claude được làm.
+
+Lệnh `keel` ngắn được cài vào `~/.local/bin/keel` khi bạn dùng `/keel:toggle` lần đầu, hoặc khi chạy `python3 …/scripts/keel.py install-cli`. Sau mỗi lần cập nhật plugin, nó tự trỏ sang bản mới khi phiên kế tiếp bắt đầu.
+
+**Tắt hẳn cả plugin trong Claude Code:** gõ `/plugin`, chọn keel rồi Disable, hoặc chạy `claude plugin disable keel@keel` (bật lại: `claude plugin enable keel@keel`). Cách này tắt luôn cả skill.
 
 ---
 
@@ -681,7 +731,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
   .claude-plugin/marketplace.json     marketplace "keel"
   plugins/keel/
     .claude-plugin/plugin.json        tên, version
-    skills/<tên>/SKILL.md             15 skill
+    skills/<tên>/SKILL.md             16 skill
     agents/*.md                       3 subagent
     hooks/hooks.json                  đăng ký hook
     hooks/keel_hook.py                pre-bash | audit | session-start
@@ -689,7 +739,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/keel_lib.py               config, git, evidence, plan, audit
     scripts/keel.py                   CLI
     templates/plan.md                 template plan
-    tests/test_keel.py                31 test
+    tests/test_keel.py                41 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -749,7 +799,8 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
 | Lúc nào cũng báo "no test evidence" | Chạy `/keel:test` **sau** commit cuối. Kiểm bằng `keel evidence status`. |
 | "evidence was recorded with uncommitted changes" | Commit trước, rồi ghi lại evidence. |
 | Hook chặn một lệnh bạn thật sự cần | Bạn tự chạy lệnh đó trong terminal (hook chỉ áp dụng cho lệnh Claude chạy), hoặc sửa luật ở mục 13.3. |
-| Muốn tắt cảnh báo quy trình tạm thời | `KEEL_GATE_MODE=off claude` |
+| Muốn tắt cảnh báo quy trình tạm thời | `KEEL_GATE_MODE=off claude`, hoặc `! keel gate off` (nhớ bật lại) |
+| Claude báo "không được tự tắt …" | Đúng thiết kế: bạn tự gõ lệnh với dấu `!` ở đầu (mục 8.5). |
 | Thấy `keel: hook '…' error (ignored)` | Bug của Keel, phiên vẫn chạy. Chạy `keel doctor` và các test, rồi sửa. |
 | Trùng skill với `hs` | Tắt `hs` ở repo đó (mục 2.4). |
 | Cài từ GitHub bị lỗi quyền | Repo private: dùng URL SSH (`git@github.com:nguyenddung/keel-harness.git`) và kiểm `ssh -T git@github.com`. |
