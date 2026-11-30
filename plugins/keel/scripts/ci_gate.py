@@ -8,6 +8,7 @@ must succeed" (GitLab) or a required status check (GitHub), nothing merges past 
 Checks (each can be tuned in the "ci" section of .keel/config.json):
   tests        the project's test_command passes, and actually ran tests
   forbidden    no secrets-shaped or machine-local files in the diff (.env, keys, evidence)
+  secrets      no high-confidence secret (keys, tokens) in the added lines (secret_scan)
   policy       the diff does not touch Keel/CI policy files, unless the MR carries the
                policy-change label (so a change cannot quietly switch its own gate off)
   plan         branches matching require_plan have a Keel plan, all tasks ticked
@@ -39,6 +40,7 @@ ZERO = "0" * 40
 DEFAULT_POLICY = {
     "run_tests": True,
     "no_tests_is_failure": True,
+    "scan_secrets": True,
     "forbid_paths": [".env", "**/.env", "*.pem", "**/*.pem", "**/id_rsa*", "**/id_ed25519*",
                      ".keel/evidence/*", ".keel/cache/*", ".keel/proofs/*"],
     "protect_paths": [".keel/config.json", ".keel/ci/**", ".gitlab-ci.yml", ".github/workflows/**"],
@@ -180,6 +182,19 @@ def check_forbidden(ctx: Context, policy: dict, files: list[str]) -> Result:
     return Result("forbidden", "pass", "không có file cấm trong diff")
 
 
+def check_secrets(ctx: Context, policy: dict) -> Result:
+    if not policy.get("scan_secrets", True):
+        return Result("secrets", "skip", "scan_secrets=false")
+    import secret_scan as ss
+    diff = kl.git(["diff", "-U0", "--no-color", "--no-ext-diff", ctx.base, "HEAD"], ctx.root, timeout=60) or ""
+    hits = ss.scan_diff(diff)
+    if hits:
+        return Result("secrets", "fail", f"{len(hits)} secret trong các dòng thêm mới: {ss.describe(hits)}",
+                      "Gỡ secret khỏi commit (viết lại lịch sử nhánh), xoay vòng key đã lộ, dùng biến CI/secret "
+                      "store. Giá trị giả chắc chắn: thêm `keel:allow-secret` vào dòng đó.")
+    return Result("secrets", "pass", "không thấy secret trong diff")
+
+
 def check_policy(ctx: Context, policy: dict, files: list[str]) -> Result:
     if ctx.platform != "local" and not ctx.target:
         return Result("policy", "skip", "pipeline push (không phải MR/PR): thay đổi đã được duyệt lúc merge")
@@ -284,9 +299,11 @@ def check(root: Path, base_arg: str | None, junit_path: str | None, as_json: boo
         policy, source = load_policy(ctx)
         files = changed(ctx)
         results = []
-        wanted = set(only or ["tests", "forbidden", "policy", "plan", "mutation"])
+        wanted = set(only or ["tests", "forbidden", "secrets", "policy", "plan", "mutation"])
         if "forbidden" in wanted:
             results.append(check_forbidden(ctx, policy, files))
+        if "secrets" in wanted:
+            results.append(check_secrets(ctx, policy))
         if "policy" in wanted:
             results.append(check_policy(ctx, policy, files))
         if "plan" in wanted:

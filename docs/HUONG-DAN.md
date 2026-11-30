@@ -616,6 +616,65 @@ Ví dụ khi bị chặn:
 - Hook gọi `~/.local/bin/keel`. Lệnh này tự trỏ sang bản plugin mới khi phiên Claude mới bắt đầu. Nếu không thấy nó, hook dùng đường dẫn dự phòng; không có cả hai thì hook bỏ qua kiểm tra (fail-open).
 - Đây vẫn là chốt chặn **trên máy bạn**. Muốn chặn cho cả team thì cần một bước kiểm tra trên CI.
 
+### 6.6. Chặn cứng trên CI: `keel ci`
+
+Hook của Claude Code và git pre-push đều chạy trên máy bạn, nên vẫn bỏ qua được (`--no-verify`, tắt hook…). **`keel ci check`** chạy trong pipeline của MR/PR, trên máy chủ CI, và làm **job fail** khi thay đổi vi phạm policy. Kết hợp với thiết lập "pipeline phải xanh mới được merge", không gì merge qua được nó.
+
+**Thiết lập cho một repo** (một lần):
+
+```bash
+cd ~/code/my-service
+keel init                     # nếu chưa: test_command, nhánh bảo vệ
+keel ci init                  # đóng gói Keel vào .keel/ci/keel/ + viết job CI
+```
+
+- **GitLab**: `keel ci init` tạo `.keel/ci/keel.gitlab-ci.yml`. Bạn thêm vào `.gitlab-ci.yml` của repo:
+  ```yaml
+  include:
+    - local: .keel/ci/keel.gitlab-ci.yml
+  ```
+  Đặt biến CI/CD `KEEL_CI_IMAGE` thành image có `git` và môi trường test của repo (mặc định là `python:3.12`).
+- **GitHub**: tạo `.github/workflows/keel.yml`.
+- Keel **không tự sửa** file CI sẵn có của bạn; nó chỉ in ra dòng cần thêm.
+- Keel được *đóng gói vào repo* (`.keel/ci/keel/`, chỉ dùng thư viện chuẩn), nên CI không cần truy cập repo Keel private. Muốn cập nhật bản đóng gói: `keel ci init --force`.
+
+**Để thành chặn cứng thật** (thiết lập của nền tảng, maintainer làm một lần):
+
+| GitLab | GitHub |
+|---|---|
+| Settings → Merge requests → Merge checks → **Pipelines must succeed** | Settings → Branches/Rulesets → `main` → **Require status checks to pass** → chọn `keel-gate` |
+| Settings → Repository → Protected branches → `main`/`develop`: Allowed to push = **No one** | Rule chặn push thẳng lên `main` |
+| (nên) approval rule hoặc CODEOWNERS cho `.gitlab-ci.yml` và `.keel/**` | (nên) CODEOWNERS cho `.github/workflows/**` và `.keel/**` |
+
+Lưu ý: trên GitHub, branch protection cho repo **private** cần gói trả phí (Pro/Team). Gói Free chỉ có cho repo public.
+
+**Các kiểm tra** (mặc định; chỉnh trong khối `"ci"` của `.keel/config.json`):
+
+| Kiểm tra | Chặn khi | Khoá cấu hình |
+|---|---|---|
+| `tests` | `test_command` fail, quá thời gian, hoặc **không chạy test nào** ("Ran 0 tests", "collected 0 items"…) | `run_tests`, `no_tests_is_failure`, `test_timeout` |
+| `forbidden` | diff thêm hoặc sửa `.env`, `*.pem`, `id_rsa*`, `.keel/evidence/*`… (xoá chúng thì không sao) | `forbid_paths` |
+| `secrets` | các dòng **thêm mới** chứa secret độ tin cậy cao (private key, token AWS, GitHub, GitLab, Slack, Anthropic/OpenAI, Google). Dòng có `keel:allow-secret` được bỏ qua | `scan_secrets` |
+| `policy` | MR sửa `.keel/config.json`, `.keel/ci/**`, `.gitlab-ci.yml`, `.github/workflows/**` mà **không có nhãn** `keel-policy-change` | `protect_paths`, `policy_change_label` |
+| `plan` | nhánh khớp `require_plan` (ví dụ `["feat/*"]`) mà không có plan Keel (`Branch: <nhánh>`), hoặc plan chưa `done` hay còn mục chưa tick | `require_plan`, `plan_must_be_done` |
+| `mutation` | điểm mutation trên các dòng đổi thấp hơn ngưỡng | `min_mutation_score` (ví dụ `0.6`), `max_mutants`, `mutation_timeout` |
+
+**Chống tự nới luật:** policy được đọc từ **commit base** (nhánh đích), không phải từ code trong MR. Ví dụ: MR nào đặt `"run_tests": false` thì test vẫn chạy theo policy của nhánh đích, và kiểm tra `policy` báo MR đó đã sửa file policy.
+
+**Fail-closed:** gate gặp lỗi nội bộ (base không tìm thấy vì clone nông, config hỏng…) thì job **fail** (exit 2), không cho qua. CI cần clone đủ lịch sử: `GIT_DEPTH: "0"` (GitLab) hoặc `fetch-depth: 0` (GitHub); file mẫu đã đặt sẵn.
+
+**Thử trên máy trước khi đẩy:**
+
+```bash
+keel ci check --base origin/develop          # chạy đủ các kiểm tra như CI
+keel ci check --only tests --only policy     # chỉ vài kiểm tra
+keel ci check --junit report.xml --json      # báo cáo JUnit + JSON
+```
+
+Trên GitLab, báo cáo JUnit (`keel-gate.xml`) hiện trong tab Tests của MR.
+
+**Giới hạn thật:** gate chạy code nằm trong chính repo. Một MR có thể sửa `.gitlab-ci.yml` để bỏ job, hoặc sửa `.keel/ci/keel/`. Khi đó kiểm tra `policy` sẽ báo, nhưng thứ thật sự chặn được việc này là **review bắt buộc** (CODEOWNERS/approval rule) cho các file đó. Đây là giới hạn chung của mọi gate CI nằm trong repo.
+
 ---
 
 ## 7. Evidence: bằng chứng test
@@ -794,6 +853,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
 | `keel [-P PROFILE] [--dry-run] [tham số claude…]` | mở Keel CLI (mục 2.7) |
 | `keel cli init` · `keel cli show` | tuỳ biến giao diện Keel CLI (mục 2.7) |
+| `keel ci check [--base REF] [--junit F] [--json] [--only X]` · `keel ci init [--platform gitlab\|github] [--force]` | chặn cứng trên CI (mục 6.6) |
 | `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
 | `keel affected [--base REF] [--run] [--json]` | test bị ảnh hưởng bởi thay đổi; `--run` chỉ chạy chúng (mục 9.2) |
 | `keel mutate [--base REF] [--max N] [--timeout S] [--file F]` | mutation test trên các dòng vừa sửa (mục 9.2) |
@@ -1027,6 +1087,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/keel_lib.py               config, git, evidence, plan, audit
     scripts/keel.py                   CLI
     scripts/prepush.py                git pre-push hook
+    scripts/ci_gate.py                keel ci (gate trên CI)
     scripts/fastpath.py               bộ lọc nhanh không import (hook Bash)
     scripts/init_repo.py              keel init / keel state
     scripts/bench.py                  keel bench

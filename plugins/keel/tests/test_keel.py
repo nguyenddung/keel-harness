@@ -943,6 +943,18 @@ class CiGateTest(RepoTestCase):
         rc, data, _ = self.gate()
         self.assertEqual("pass", self.status(data, "forbidden"))
 
+    def test_secrets_in_added_lines_block(self):
+        self.write("pkg/settings.py", "TOKEN = '%s'\n" % FAKE["github"])
+        self.commit("oops")
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertEqual("fail", self.status(data, "secrets"))
+        self.assertIn("pkg/settings.py", {r["name"]: r["summary"] for r in data["results"]}["secrets"])
+        self.write("pkg/settings.py", "TOKEN = '%s'  # keel:allow-secret\n" % FAKE["github"])
+        self.commit("mark as fake")
+        rc, data, _ = self.gate()
+        self.assertEqual("pass", self.status(data, "secrets"))
+
     def test_mr_cannot_loosen_its_own_policy(self):
         # the MR switches tests off and breaks the code: the base policy still runs the tests
         self.write(".keel/config.json", json.dumps({"test_command": "true", "ci": {"run_tests": False}}))

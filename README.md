@@ -90,6 +90,7 @@ Các skill kỷ luật (`tdd`, `verify`, `debug`) được Claude tự gọi khi
 | `session-start` | đầu phiên, sau compact/resume | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở và task kế tiếp |
 | `stop` | Claude kết thúc một lượt | **verify-on-stop**: còn file code được sửa sau lần chạy test cuối, hoặc test vừa bị skip/xoá, thì nhắc Claude **một lần** (chạy test hoặc nói vì sao không cần). Không lặp, tắt trên nhánh khám phá. |
 | `audit` | sau mỗi tool, prompt, subagent, cuối phiên | ghi một dòng JSONL vào `~/.local/state/keel/audit/<ngày>.jsonl` (chạy nền, không làm chậm phiên) |
+| **CI gate** (`keel ci check`, mỗi repo) | mỗi MR/PR trên GitLab CI hoặc GitHub Actions | **chặn cứng, fail-closed**: test phải pass và thật sự chạy; không file cấm (`.env`, key…); không secret trong dòng thêm mới; không tự sửa policy/CI nếu thiếu nhãn `keel-policy-change`; (tuỳ chọn) bắt buộc plan xong, ngưỡng mutation. Policy đọc từ nhánh đích nên MR không tự nới được. Cài: `keel ci init`. Xem [mục 6.6](docs/HUONG-DAN.md#66-chặn-cứng-trên-ci-keel-ci). |
 | **git pre-push** (tuỳ chọn, mỗi clone) | **mọi** `git push`, kể cả lệnh bạn tự gõ hay IDE | chặn force push hoặc xoá nhánh được bảo vệ; gate khi commit được push chưa có evidence pass, hoặc khi push thẳng lên nhánh bảo vệ. Cài: `keel prepush install` (`--chain` nếu repo đã có hook). Xem [mục 6.5](docs/HUONG-DAN.md#65-git-pre-push-hook-chặn-cả-lệnh-push-bạn-tự-gõ). |
 
 Gate quy trình theo `gate_mode`:
@@ -180,6 +181,7 @@ plugins/keel/
   scripts/keel_lib.py        config, git, evidence, plan, audit
   scripts/keel.py            CLI
   scripts/prepush.py         git pre-push hook
+  scripts/ci_gate.py         keel ci (gate trên CI)
   scripts/fastpath.py        bộ lọc nhanh không import
   scripts/init_repo.py       keel init / keel state
   scripts/bench.py           keel bench

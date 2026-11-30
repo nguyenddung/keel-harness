@@ -598,7 +598,7 @@ def main(argv=None) -> int:
     a.add_argument("--base", help="(check) base commit/ref; default: from CI env or fork point")
     a.add_argument("--junit", help="(check) write a JUnit XML report here")
     a.add_argument("--json", action="store_true")
-    a.add_argument("--only", action="append", choices=["tests", "forbidden", "policy", "plan", "mutation"],
+    a.add_argument("--only", action="append", choices=["tests", "forbidden", "secrets", "policy", "plan", "mutation"],
                    help="(check) run only these checks (repeatable)")
     a.add_argument("--platform", choices=["gitlab", "github"], help="(init) default: from the origin URL")
     a.add_argument("--force", action="store_true", help="(init) refresh the vendored copy/workflow")
