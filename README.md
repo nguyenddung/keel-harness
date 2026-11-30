@@ -6,12 +6,14 @@
 
 Toàn bộ được viết mới, chỉ dùng thư viện chuẩn của Python ≥ 3.9 nên không cần `pip install`. Phân phối dưới dạng **plugin Claude Code** (repo này là một marketplace chứa 1 plugin).
 
+📘 **Hướng dẫn đầy đủ:** [docs/HUONG-DAN.md](docs/HUONG-DAN.md) gồm cài đặt, từng skill, hook, cấu hình, CLI, audit log, kịch bản làm việc thật, mẹo, cách mở rộng và cập nhật.
+
 ## Cài đặt
 
-Từ GitHub (repo private: máy cần quyền đọc repo qua SSH key hoặc `gh auth login`):
+Từ GitHub (repo private nên dùng URL SSH; máy cần SSH key đã thêm vào GitHub):
 
 ```bash
-claude plugin marketplace add nguyenddung/keel-harness
+claude plugin marketplace add git@github.com:nguyenddung/keel-harness.git
 claude plugin install keel@keel
 ```
 
