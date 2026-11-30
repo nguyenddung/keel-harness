@@ -176,7 +176,8 @@ def check_git_push(args: list[str], ctx: Context) -> list[Finding]:
             findings.append(Finding(WARN, "git-push-force",
                                     "Force push: nên dùng --force-with-lease để không đè commit của người khác."))
     if "--no-verify" in args:
-        findings.append(Finding(WARN, "no-verify", "--no-verify bỏ qua git hook (pre-push)."))
+        findings.append(Finding(GATE, "push-no-verify",
+                                "git push --no-verify bỏ qua pre-push hook của Keel."))
     return findings
 
 

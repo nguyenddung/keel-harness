@@ -14,7 +14,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 4. Working tree committed. `keel evidence status` → OK for HEAD. If not: run the test skill.
 5. `git fetch` and check the branch is not behind its base in a way that conflicts; rebase or merge only with the user's OK.
 
-The Keel ship gate re-checks evidence on `git push`, `glab mr create` and `gh pr create`. In warn mode it prints a warning; in block mode it refuses.
+The Keel ship gate re-checks evidence on `git push`, `glab mr create` and `gh pr create`. In warn mode it prints a warning; in block mode it refuses. If the clone has Keel's git pre-push hook (`keel prepush status`), git checks the pushed commit again; never bypass it with `--no-verify` unless the user asks.
 
 ## Ship
 1. Push: `git push -u origin <branch>` (never `--force` on shared branches; `--force-with-lease` only on your own branch after a rebase, with the user's OK).

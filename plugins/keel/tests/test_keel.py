@@ -258,6 +258,141 @@ class HookTest(RepoTestCase):
         self.assertIn("ignored", proc.stderr)
 
 
+class PrePushTest(RepoTestCase):
+    """Real pushes to a local bare remote through the installed git hook."""
+
+    def setUp(self):
+        super().setUp()
+        self.remote = Path(self.tmp.name) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(self.remote)], check=True, capture_output=True)
+        self.git("remote", "add", "origin", str(self.remote))
+        self.env["HOME"] = str(Path(self.tmp.name) / "home")
+        out = self.cli("prepush", "install")
+        self.assertEqual(0, out.returncode, out.stderr)
+
+    def push(self, *args):
+        return subprocess.run(["git", "push", "-q", "origin", *args], cwd=self.root, env=self.env,
+                              capture_output=True, text=True)
+
+    def remote_has(self, branch):
+        return subprocess.run(["git", "rev-parse", "--verify", "-q", f"refs/heads/{branch}"],
+                              cwd=self.remote, capture_output=True).returncode == 0
+
+    def commit(self, text):
+        (self.root / "a.txt").write_text(text)
+        self.git("commit", "-qam", text.strip())
+
+    def test_hook_installed_and_launcher_written(self):
+        hook = self.root / ".git" / "hooks" / "pre-push"
+        self.assertIn("keel-prepush", hook.read_text())
+        self.assertTrue(os.access(hook, os.X_OK))
+        self.assertTrue((Path(self.env["HOME"]) / ".local" / "bin" / "keel").exists())
+        self.assertIn("đã cài", self.cli("prepush", "status").stdout)
+
+    def test_push_without_evidence_warns(self):
+        p = self.push("feat/x")
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertIn("chưa có evidence", p.stderr)
+        self.assertTrue(self.remote_has("feat/x"))
+
+    def test_hook_falls_back_without_launcher(self):
+        (Path(self.env["HOME"]) / ".local" / "bin" / "keel").unlink()
+        p = self.push("feat/x")
+        self.assertIn("chưa có evidence", p.stderr)
+
+    def test_push_without_evidence_blocked_in_block_mode(self):
+        self.cli("gate", "block")
+        p = self.push("feat/x")
+        self.assertEqual(1, p.returncode)
+        self.assertIn("CHẶN", p.stderr)
+        self.assertFalse(self.remote_has("feat/x"))
+
+    def test_push_with_evidence_is_silent(self):
+        self.cli("gate", "block")
+        self.cli("evidence", "record", "--", "true")
+        p = self.push("feat/x")
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertNotIn("keel", p.stderr)
+
+    def test_evidence_must_match_pushed_commit(self):
+        self.cli("evidence", "record", "--", "true")
+        self.commit("2\n")
+        p = self.push("feat/x")
+        self.assertIn("chưa có evidence", p.stderr)
+
+    def test_evidence_for_other_branch_still_counts(self):
+        self.cli("evidence", "record", "--", "true")       # evidence for feat/x
+        self.git("switch", "-q", "-c", "feat/y")
+        self.commit("y\n")
+        self.cli("evidence", "record", "--", "true")       # latest.json now for feat/y
+        self.cli("gate", "block")
+        p = self.push("feat/x")                            # found in log.jsonl
+        self.assertEqual(0, p.returncode, p.stderr)
+
+    def test_force_push_protected_denied_even_in_warn_mode(self):
+        self.git("switch", "-q", "main")
+        self.assertEqual(0, self.push("main").returncode)  # gate warnings only
+        self.git("commit", "-q", "--amend", "-m", "rewritten")
+        p = self.push("--force", "main")
+        self.assertEqual(1, p.returncode)
+        self.assertIn("force push", p.stderr)
+
+    def test_delete_protected_denied(self):
+        self.push("main")
+        p = self.push(":main")
+        self.assertEqual(1, p.returncode)
+        self.assertTrue(self.remote_has("main"))
+
+    def test_force_on_feature_branch_warns(self):
+        self.cli("evidence", "record", "--", "true")
+        self.push("feat/x")
+        self.git("commit", "-q", "--amend", "-m", "again")
+        self.cli("evidence", "record", "--", "true")
+        p = self.push("--force", "feat/x")
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertIn("ghi đè lịch sử", p.stderr)
+
+    def test_master_switch_off_lets_everything_through(self):
+        self.cli("gate", "block")
+        self.cli("toggle", "all", "off")
+        p = self.push("feat/x")
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertNotIn("keel", p.stderr)
+
+    def test_tags_are_not_checked(self):
+        self.cli("gate", "block")
+        self.git("tag", "v1")
+        self.assertEqual(0, self.push("v1").returncode)
+
+    def test_chain_existing_hook(self):
+        self.cli("prepush", "uninstall")
+        hook = self.root / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\ncat >/dev/null\necho prev-ran >&2\nexit ${PREV_RC:-0}\n")
+        hook.chmod(0o755)
+        self.assertNotEqual(0, self.cli("prepush", "install").returncode)
+        self.assertEqual(0, self.cli("prepush", "install", "--chain").returncode)
+        p = self.push("feat/x")
+        self.assertIn("prev-ran", p.stderr)
+        self.assertIn("chưa có evidence", p.stderr)
+        self.env["PREV_RC"] = "3"
+        self.assertNotEqual(0, self.push("feat/x").returncode)
+        self.cli("prepush", "uninstall")
+        self.assertIn("prev-ran", hook.read_text())
+
+    def test_refuses_custom_hooks_path(self):
+        self.cli("prepush", "uninstall")
+        self.git("config", "core.hooksPath", ".husky")
+        out = self.cli("prepush", "install")
+        self.assertNotEqual(0, out.returncode)
+        self.assertIn("core.hooksPath", out.stderr)
+
+    def test_claude_push_no_verify_is_a_gate(self):
+        self.assertIn("systemMessage", self.bash("git push --no-verify origin feat/x"))
+        self.cli("gate", "block")
+        out = self.bash("git push --no-verify origin feat/x")
+        self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
+
+
 class CliTest(RepoTestCase):
     def test_plan_lifecycle(self):
         out = self.cli("plan", "new", "Add Retry Logic", "--title", "Add retry")

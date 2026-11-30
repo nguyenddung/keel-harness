@@ -56,9 +56,10 @@ Các skill kỷ luật (`tdd`, `verify`, `debug`) được Claude tự gọi khi
 
 | Hook | Khi nào | Làm gì |
 |---|---|---|
-| `pre-bash` | trước mỗi lệnh Bash | **Chặn luôn**: `rm -rf` trên `/`, `~`, `.` hoặc thư mục hệ thống; force push, xoá hay `--mirror` nhánh được bảo vệ; `dd`/`mkfs` vào ổ đĩa; fork bomb. **Cảnh báo**: `git reset --hard`, `git clean -f`, `curl … \| sh`, `--no-verify`, force push nhánh thường không có `--force-with-lease`. **Gate quy trình**: commit hoặc push thẳng lên nhánh được bảo vệ; `git push`, `glab mr create`, `gh pr create` khi chưa có evidence test pass cho HEAD. |
+| `pre-bash` | trước mỗi lệnh Bash | **Chặn luôn**: `rm -rf` trên `/`, `~`, `.` hoặc thư mục hệ thống; force push, xoá hay `--mirror` nhánh được bảo vệ; `dd`/`mkfs` vào ổ đĩa; fork bomb. **Cảnh báo**: `git reset --hard`, `git clean -f`, `curl … \| sh`, `commit --no-verify`, force push nhánh thường không có `--force-with-lease`. **Gate quy trình**: commit hoặc push thẳng lên nhánh được bảo vệ; `git push --no-verify`; `git push`, `glab mr create`, `gh pr create` khi chưa có evidence test pass cho HEAD. |
 | `session-start` | đầu phiên | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở |
 | `audit` | sau mỗi tool, prompt, subagent, cuối phiên | ghi một dòng JSONL vào `~/.local/state/keel/audit/<ngày>.jsonl` (chạy nền, không làm chậm phiên) |
+| **git pre-push** (tuỳ chọn, mỗi clone) | **mọi** `git push`, kể cả lệnh bạn tự gõ hay IDE | chặn force push hoặc xoá nhánh được bảo vệ; gate khi commit được push chưa có evidence pass, hoặc khi push thẳng lên nhánh bảo vệ. Cài: `keel prepush install` (`--chain` nếu repo đã có hook). Xem [mục 6.5](docs/HUONG-DAN.md#65-git-pre-push-hook-chặn-cả-lệnh-push-bạn-tự-gõ). |
 
 Gate quy trình theo `gate_mode`:
 - `warn` (mặc định): in cảnh báo rồi vẫn cho chạy.
@@ -147,6 +148,7 @@ plugins/keel/
   scripts/guard_rules.py     luật đánh giá lệnh Bash
   scripts/keel_lib.py        config, git, evidence, plan, audit
   scripts/keel.py            CLI
+  scripts/prepush.py         git pre-push hook
   templates/plan.md
   tests/test_keel.py
 ```

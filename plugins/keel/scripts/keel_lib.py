@@ -164,6 +164,27 @@ def latest_evidence(root: Path) -> Optional[dict]:
     return _read_json(evidence_dir(root) / "latest.json")
 
 
+def evidence_for_sha(root: Path, sha: str) -> Optional[dict]:
+    """The most recent passing, clean evidence record for a commit, or None."""
+    records = []
+    log = evidence_dir(root) / "log.jsonl"
+    try:
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                records.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    latest = latest_evidence(root)
+    if latest:
+        records.append(latest)
+    for rec in reversed(records):
+        if rec.get("head") == sha and rec.get("exit_code") == 0 and not rec.get("dirty"):
+            return rec
+    return None
+
+
 def evidence_verdict(root: Path) -> tuple[bool, str]:
     """Return (ok, message) for whether recorded evidence covers the current HEAD."""
     ev = latest_evidence(root)

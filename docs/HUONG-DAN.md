@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.2.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.3.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -407,7 +407,7 @@ Khi bị chặn, Claude nhận lý do bằng tiếng Việt và phải tìm các
 | `git clean -fdx` | xoá file chưa track |
 | `git checkout -- .`, `git restore .` | huỷ mọi thay đổi |
 | `curl … \| sh` | tải rồi chạy script từ mạng |
-| `--no-verify` | bỏ qua git hook |
+| `git commit --no-verify` | bỏ qua pre-commit hook |
 | `git push --force origin feat/x` | nên dùng `--force-with-lease` |
 
 **Gate quy trình** (theo `gate_mode`):
@@ -416,6 +416,7 @@ Khi bị chặn, Claude nhận lý do bằng tiếng Việt và phải tìm các
 |---|---|---|---|
 | `git commit` khi đang ở nhánh bảo vệ | cảnh báo | chặn | im lặng |
 | `git push` thẳng lên nhánh bảo vệ (không force) | cảnh báo | chặn | im lặng |
+| `git push --no-verify` (bỏ qua git pre-push hook) | cảnh báo | chặn | im lặng |
 | `git push`, `glab mr create`, `gh pr create` **khi chưa có evidence pass cho HEAD** | cảnh báo | chặn | im lặng |
 
 Cảnh báo hiện cho bạn dưới dạng `[keel] …` và cũng được đưa vào context của Claude, nên Claude biết để xử lý (thường là đề nghị chạy `/keel:test`).
@@ -439,6 +440,47 @@ Sau mỗi tool, mỗi prompt, mỗi subagent kết thúc và cuối phiên, hook
 
 - **Fail-open:** nếu hook lỗi (bug, payload lạ), nó in một dòng `keel: … error (ignored)` rồi cho phiên chạy tiếp. Keel không bao giờ khoá phiên của bạn vì lỗi của chính nó.
 - Bộ phân tích lệnh là **best-effort**: tách theo `;`, `&&`, `||`, `|`, xuống dòng, và đọc từng đoạn bằng `shlex`; chữ trong dấu nháy không bị tính là lệnh (`echo "rm -rf /"` không bị chặn). Nó **không** đọc bên trong `$(…)`, `eval` hay script được gọi. Đây là lưới an toàn, không phải sandbox, nên vẫn giữ các rule permission (`ask`/`deny`) trong `settings.json`.
+
+### 6.5. Git pre-push hook: chặn cả lệnh push bạn tự gõ
+
+Các hook ở trên là hook của Claude Code, nên chỉ thấy lệnh **Claude** chạy. Git pre-push hook của Keel được cài vào từng clone (`.git/hooks/pre-push`) và chạy với **mọi** `git push` từ clone đó: lệnh bạn gõ trong terminal, nút Push của IDE, hay lệnh Claude chạy.
+
+**Cài cho một repo** (cài một lần cho mỗi clone):
+
+```bash
+cd ~/code/acc-agent-be
+keel prepush install          # cài hook (tự cài lệnh `keel` nếu chưa có)
+keel prepush status           # xem đã cài chưa
+keel prepush uninstall        # gỡ
+```
+
+Nếu repo **đã có** pre-push hook khác, Keel không ghi đè mà báo lỗi. Dùng `keel prepush install --chain` để giữ hook cũ: hook cũ chạy trước, nếu nó fail thì push dừng luôn. `uninstall` sẽ khôi phục hook cũ về chỗ cũ.
+
+Nếu repo đặt `core.hooksPath` (husky, pre-commit, harness `hs`…), Keel không tự ghi vào thư mục đó. Dùng `--force` nếu bạn chắc chắn.
+
+**Hook kiểm tra từng nhánh đang được push:**
+
+| Tình huống | `warn` (mặc định) | `block` |
+|---|---|---|
+| Commit được push chưa có evidence test pass và sạch (tìm trong `.keel/evidence/log.jsonl`, theo đúng SHA được push, không chỉ HEAD) | cảnh báo, vẫn push | **chặn** |
+| Push thẳng lên nhánh được bảo vệ | cảnh báo | **chặn** |
+| Force push (không fast-forward) hoặc xoá nhánh được bảo vệ | **chặn** | **chặn** |
+| Force push nhánh thường | cảnh báo | cảnh báo |
+| Tag | không kiểm | không kiểm |
+
+Ví dụ khi bị chặn:
+
+```
+[keel pre-push] CHẶN push:
+  ✘ 'feat/ocr-retry' @ 1a2b3c4d chưa có evidence test pass (chạy /keel:test hoặc: keel evidence record -- <lệnh test>)
+  (gate_mode=block; bỏ qua một lần: git push --no-verify)
+```
+
+**Lưu ý:**
+- Hook đọc cùng config với phần còn lại của Keel: công tắc tổng `all off` tắt luôn hook này, `guard off` bỏ phần chặn force/xoá, `gate off` bỏ phần evidence và nhánh bảo vệ.
+- `git push --no-verify` bỏ qua hook (đây là cơ chế của git). Nếu **Claude** chạy `git push --no-verify`, hook `pre-bash` coi đó là gate: cảnh báo ở `warn`, chặn ở `block`.
+- Hook gọi `~/.local/bin/keel`. Lệnh này tự trỏ sang bản plugin mới khi phiên Claude mới bắt đầu. Nếu không thấy nó, hook dùng đường dẫn dự phòng; không có cả hai thì hook bỏ qua kiểm tra (fail-open).
+- Đây vẫn là chốt chặn **trên máy bạn**. Muốn chặn cho cả team thì cần một bước kiểm tra trên CI.
 
 ---
 
@@ -582,7 +624,11 @@ alias keel='python3 ~/code/keel/plugins/keel/scripts/keel.py'
 | `keel evidence record` | dùng `test_command` trong config |
 | `keel evidence status` | `OK: …` (exit 0) hoặc `MISSING: …` (exit 1) |
 | `keel audit [--days N] [--project <tên>]` | thống kê audit log |
-| `keel doctor` | kiểm Python, git, config đang có hiệu lực, chỗ lưu audit |
+| `keel doctor` | kiểm Python, git, config đang có hiệu lực, chỗ lưu audit, pre-push hook |
+| `keel status` | trạng thái các công tắc |
+| `keel toggle <part> [on\|off] [--repo]` · `keel gate <mode>` | bật/tắt (mục 8.5) |
+| `keel prepush install [--chain] [--force]` · `uninstall` · `status` | git pre-push hook (mục 6.5) |
+| `keel install-cli` | cài lệnh `keel` vào `~/.local/bin` |
 
 Ví dụ:
 
@@ -738,8 +784,9 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/guard_rules.py            luật chặn/cảnh báo lệnh Bash
     scripts/keel_lib.py               config, git, evidence, plan, audit
     scripts/keel.py                   CLI
+    scripts/prepush.py                git pre-push hook
     templates/plan.md                 template plan
-    tests/test_keel.py                41 test
+    tests/test_keel.py                56 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -798,7 +845,8 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
 | Không thấy dòng `Keel harness is active` | Không ở trong repo git (Keel vẫn chạy nhưng bỏ phần repo), hoặc plugin bị tắt. |
 | Lúc nào cũng báo "no test evidence" | Chạy `/keel:test` **sau** commit cuối. Kiểm bằng `keel evidence status`. |
 | "evidence was recorded with uncommitted changes" | Commit trước, rồi ghi lại evidence. |
-| Hook chặn một lệnh bạn thật sự cần | Bạn tự chạy lệnh đó trong terminal (hook chỉ áp dụng cho lệnh Claude chạy), hoặc sửa luật ở mục 13.3. |
+| Hook chặn một lệnh bạn thật sự cần | Bạn tự chạy lệnh đó trong terminal (hook `pre-bash` chỉ áp dụng cho lệnh Claude chạy), hoặc sửa luật ở mục 13.3. |
+| Git pre-push hook chặn push của bạn | Chạy `/keel:test` sau commit cuối; hoặc `git push --no-verify` một lần; hoặc `keel prepush uninstall`. |
 | Muốn tắt cảnh báo quy trình tạm thời | `KEEL_GATE_MODE=off claude`, hoặc `! keel gate off` (nhớ bật lại) |
 | Claude báo "không được tự tắt …" | Đúng thiết kế: bạn tự gõ lệnh với dấu `!` ở đầu (mục 8.5). |
 | Thấy `keel: hook '…' error (ignored)` | Bug của Keel, phiên vẫn chạy. Chạy `keel doctor` và các test, rồi sửa. |
@@ -809,7 +857,7 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
 - Bộ phân tích Bash không đọc bên trong `$(…)`, `eval`, alias hay script.
 - Gate kiểm "có bằng chứng hay không", không chống được việc cố ý gian lận (ví dụ ghi evidence bằng lệnh `true`).
 - Evidence là theo máy, không thay thế CI.
-- Hook chỉ áp dụng cho lệnh **Claude** chạy, không áp dụng cho lệnh bạn tự gõ trong terminal.
+- Hook của Claude Code chỉ áp dụng cho lệnh **Claude** chạy. Riêng việc push thì git pre-push hook (mục 6.5) áp dụng cho mọi lệnh, nhưng chỉ ở những clone đã cài nó, và `--no-verify` bỏ qua được.
 
 ---
 

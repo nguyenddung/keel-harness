@@ -14,6 +14,9 @@
                                         no on/off = flip; --repo = only this repo
   keel.py gate <warn|block|off> [--repo]
   keel.py install-cli                   put a `keel` command in ~/.local/bin
+  keel.py prepush install [--chain] [--force]
+                                        add Keel's git pre-push hook to this clone
+  keel.py prepush uninstall | status    remove it (restoring a chained hook) / show it
 """
 from __future__ import annotations
 
@@ -218,6 +221,9 @@ def doctor(_args) -> int:
     print(f"settings gate_mode={cfg['gate_mode']} protected={cfg['protected_branches']} "
           f"audit={cfg['audit']} language={cfg['language']}")
     print(f"audit    {kl.state_dir() / 'audit'}")
+    if root:
+        import prepush as pp
+        print(f"prepush  {pp.status(root)}")
     if os.environ.get("KEEL_GATE_MODE"):
         print(f"  note: KEEL_GATE_MODE={os.environ['KEEL_GATE_MODE']} overrides config")
     return 0 if ok else 1
@@ -329,6 +335,28 @@ def install_cli(_args) -> int:
     return 0
 
 
+# ── git pre-push hook ───────────────────────────────────────────────────────
+
+def prepush_cmd(args) -> int:
+    import prepush as pp
+    if args.action == "run":
+        return pp.run(args.rest, sys.stdin.read())
+    root = _root()
+    if args.action == "install":
+        launcher = launcher_path()
+        if not launcher.exists() or LAUNCHER_MARK in launcher.read_text(errors="ignore"):
+            install_cli(args)
+        ok, msg = pp.install(root, str(Path(__file__).resolve()), args.chain, args.force)
+        if ok:
+            kl.audit_write({"event": "prepush_install", "cwd": str(root)})
+    elif args.action == "uninstall":
+        ok, msg = pp.uninstall(root)
+    else:
+        ok, msg = True, f"pre-push hook: {pp.status(root)}"
+    print(msg if ok else f"keel: {msg}", file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="keel", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -353,6 +381,12 @@ def main(argv=None) -> int:
     a = sub.add_parser("gate"); a.add_argument("mode", choices=["warn", "block", "off"])
     a.add_argument("--repo", action="store_true"); a.set_defaults(fn=gate)
     a = sub.add_parser("install-cli"); a.set_defaults(fn=install_cli)
+    a = sub.add_parser("prepush")
+    a.add_argument("action", choices=["install", "uninstall", "status", "run"])
+    a.add_argument("--chain", action="store_true", help="keep an existing pre-push hook and run it first")
+    a.add_argument("--force", action="store_true", help="install even when core.hooksPath is set")
+    a.add_argument("rest", nargs="*", help="(run) the remote name and URL git passes")
+    a.set_defaults(fn=prepush_cmd)
 
     args = p.parse_args(argv)
     return args.fn(args)
