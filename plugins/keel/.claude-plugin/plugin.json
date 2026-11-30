@@ -1,17 +1,10 @@
 {
   "name": "keel",
-  "version": "0.7.0",
+  "version": "0.6.0",
   "description": "Keel — a personal SDLC harness: plan → cook → test → ship, safety hooks that block only truly dangerous commands, advisory process gates, and a JSONL audit log.",
   "author": {
     "name": "dungnd64"
   },
   "license": "MIT",
-  "keywords": [
-    "sdlc",
-    "tdd",
-    "planning",
-    "code-review",
-    "hooks",
-    "audit"
-  ]
+  "keywords": ["sdlc", "tdd", "planning", "code-review", "hooks", "audit"]
 }

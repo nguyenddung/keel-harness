@@ -170,7 +170,6 @@ def state(root: Path | None) -> dict:
         "prepush": pp.status(root),
         "switches": {"guard": cfg.get("guard", {}).get("enabled", True),
                      "audit": cfg.get("audit", {}).get("enabled", True),
-                     "context": cfg.get("session_context", True),
-                     "verify": cfg.get("verify_on_stop", True)},
+                     "context": cfg.get("session_context", True)},
     })
     return out

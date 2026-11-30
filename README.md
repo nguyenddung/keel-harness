@@ -48,13 +48,6 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
-**Mới ở 0.7.0:**
-- **verify-on-stop:** Claude sửa code rồi định dừng mà chưa chạy test thì bị nhắc đúng một lần, kèm cảnh báo nếu test vừa bị skip/xfail/`.only` hoặc bị xoá.
-- **Chặn secret:** commit/push có private key, token AWS/GitHub/GitLab/Slack/Anthropic/OpenAI/Google/Stripe bị chặn, ở cả hook Claude lẫn git pre-push.
-- **Guard kín hơn:** đọc vào trong `bash -c`, `eval`, `$(…)`, backtick, `xargs` và `find -exec`/`-delete`.
-- **Evidence không làm giả được:** phải chạy đúng `test_command`, phải có ít nhất 1 test. Claude không ghi được `.keel/evidence` và không tự đặt được `KEEL_GATE_MODE`.
-- **pre-edit:** hỏi bạn trước khi Claude sửa `.claude/settings*.json`, `.git/`, `~/.ssh`, shell rc.
-
 Nhánh `spike/*`, `explore/*` hay `experiment/*` là **chế độ khám phá**: không gate, không bắt plan hay TDD; guard vẫn chạy. Hook đi đường nhanh: phần lớn lệnh Bash chỉ tốn khoảng **6ms** trên thời gian khởi động Python (0.3.0 tốn khoảng 65ms); đo bằng `keel bench`.
 
 ## Quy trình
@@ -86,9 +79,7 @@ Các skill kỷ luật (`tdd`, `verify`, `debug`) được Claude tự gọi khi
 | Hook | Khi nào | Làm gì |
 |---|---|---|
 | `pre-bash` | trước mỗi lệnh Bash | **Chặn luôn**: `rm -rf` trên `/`, `~`, `.` hoặc thư mục hệ thống; force push, xoá hay `--mirror` nhánh được bảo vệ; `dd`/`mkfs` vào ổ đĩa; fork bomb. **Cảnh báo**: `git reset --hard`, `git clean -f`, `curl … \| sh`, `commit --no-verify`, force push nhánh thường không có `--force-with-lease`. **Gate quy trình**: commit hoặc push thẳng lên nhánh được bảo vệ; `git push --no-verify`; `git push`, `glab mr create`, `gh pr create` khi chưa có evidence test pass cho HEAD. |
-| `pre-edit` | trước Edit/Write | **Chặn** ghi `.keel/evidence`. **Hỏi bạn** trước khi sửa config Keel, `.claude/settings*.json`, `.git/`, `~/.ssh`, shell rc. |
-| `session-start` | đầu phiên, sau compact/resume | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở và task kế tiếp |
-| `stop` | Claude kết thúc một lượt | **verify-on-stop**: còn file code được sửa sau lần chạy test cuối, hoặc test vừa bị skip/xoá, thì nhắc Claude **một lần** (chạy test hoặc nói vì sao không cần). Không lặp, tắt trên nhánh khám phá. |
+| `session-start` | đầu phiên | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở |
 | `audit` | sau mỗi tool, prompt, subagent, cuối phiên | ghi một dòng JSONL vào `~/.local/state/keel/audit/<ngày>.jsonl` (chạy nền, không làm chậm phiên) |
 | **git pre-push** (tuỳ chọn, mỗi clone) | **mọi** `git push`, kể cả lệnh bạn tự gõ hay IDE | chặn force push hoặc xoá nhánh được bảo vệ; gate khi commit được push chưa có evidence pass, hoặc khi push thẳng lên nhánh bảo vệ. Cài: `keel prepush install` (`--chain` nếu repo đã có hook). Xem [mục 6.5](docs/HUONG-DAN.md#65-git-pre-push-hook-chặn-cả-lệnh-push-bạn-tự-gõ). |
 
@@ -99,13 +90,13 @@ Gate quy trình theo `gate_mode`:
 
 Lệnh nguy hiểm luôn bị chặn dù `gate_mode` là gì. Nếu chính hook gặp lỗi, nó bỏ qua và để phiên chạy tiếp (fail-open), nên lỗi của Keel không bao giờ khoá phiên của bạn.
 
-**Giới hạn:** bộ phân tích lệnh chỉ là best-effort. Nó tách lệnh theo `;`, `&&`, `||`, `|` và đọc vào trong `bash -c`, `eval`, `$(…)`, backtick, `xargs`, `find -exec` (tối đa 3 tầng), nhưng không đọc script hay `python -c`. Đây là lưới an toàn, không phải sandbox.
+**Giới hạn:** bộ phân tích lệnh chỉ là best-effort. Nó tách lệnh theo `;`, `&&`, `||`, `|` nhưng không đọc bên trong `$(…)`, `eval` hay script. Đây là lưới an toàn, không phải sandbox.
 
 **Riêng tư:** audit log không ghi nội dung prompt (chỉ độ dài), và với Bash chỉ ghi tên chương trình + subcommand (ví dụ `git push`), không ghi tham số. Muốn ghi đủ lệnh thì đặt `audit.log_commands: true`.
 
 ## Nút bật/tắt
 
-`/keel:toggle` (trong Claude Code) hoặc `keel status` (trong terminal) để xem trạng thái. Có 6 công tắc: `all` (tổng), `guard`, `gate`, `audit`, `context`, `verify` (nhắc chạy test trước khi dừng).
+`/keel:toggle` (trong Claude Code) hoặc `keel status` (trong terminal) để xem trạng thái. Có 5 công tắc: `all` (tổng), `guard`, `gate`, `audit`, `context`.
 
 ```text
 keel toggle all off          # tắt toàn bộ hook Keel
@@ -114,7 +105,7 @@ keel gate block              # gate chặn thật (warn | block | off)
 keel toggle audit off --repo # chỉ cho repo hiện tại
 ```
 
-Claude **không được tự tắt** `all`/`guard`/`gate`/`audit`/`verify`, hay tự đặt `KEEL_GATE_MODE`: hook sẽ chặn. Bạn tự gõ với dấu `!`, ví dụ `! keel toggle guard off`. Chi tiết ở [mục 8.5 của hướng dẫn](docs/HUONG-DAN.md#85-nút-bậttắt).
+Claude **không được tự tắt** `all`/`guard`/`gate`/`audit`: hook sẽ chặn. Bạn tự gõ với dấu `!`, ví dụ `! keel toggle guard off`. Chi tiết ở [mục 8.5 của hướng dẫn](docs/HUONG-DAN.md#85-nút-bậttắt).
 
 ## Cấu hình
 
