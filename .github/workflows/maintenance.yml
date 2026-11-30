@@ -1,0 +1,49 @@
+# Daily maintenance bot for the Keel repo.
+# Every day (08:00 Asia/Ho_Chi_Minh) or on demand (Actions → maintenance → Run workflow):
+#   1. tools/maintain.py --fix: sync skill/agent/test/version numbers in the docs,
+#      raise marketplace.json to the plugin.json version (never lower), untrack junk
+#   2. if anything changed: commit "chore(maintenance): …" as github-actions[bot],
+#      run the Keel CI gate on that commit, and push to main only if it passes
+#   3. delete remote branches already merged into main and idle for 3+ days
+#      (main/master/develop/release* and tags are never touched)
+name: maintenance
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: maintenance
+  cancel-in-progress: false
+jobs:
+  chore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bot self-test
+        run: python3 -m unittest tools/test_maintain.py -q
+      - name: Fix drift
+        run: python3 tools/maintain.py --fix --report "$GITHUB_STEP_SUMMARY" --message "$RUNNER_TEMP/msg.txt"
+      - name: Commit, gate, push
+        run: |
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "Không có gì cần commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -q -F "$RUNNER_TEMP/msg.txt"
+          git pull -q --rebase origin main
+          python3 plugins/keel/scripts/keel.py ci check --base HEAD~1 --junit "$RUNNER_TEMP/gate.xml"
+          git push origin HEAD:main
+          echo "Đã push: $(git log --oneline -1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Prune merged branches
+        run: python3 tools/maintain.py --prune-branches --min-age-days 3 --report "$GITHUB_STEP_SUMMARY"

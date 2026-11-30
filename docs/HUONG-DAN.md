@@ -1150,6 +1150,36 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
    ```
 4. Mở phiên mới (plugin chỉ nạp lại khi khởi động).
 
+### 13.6. Bot bảo trì hằng ngày
+
+Repo Keel có hai bot chạy trên GitHub, không cần máy bạn bật:
+
+**1. `maintenance` (GitHub Actions, `.github/workflows/maintenance.yml`)**: chạy lúc 08:00 giờ Việt Nam mỗi ngày, hoặc bấm *Actions → maintenance → Run workflow*:
+
+1. Chạy test của chính bot (`tools/test_maintain.py`).
+2. `tools/maintain.py --fix`:
+   - đồng bộ các con số trong README, hướng dẫn, trang kiến trúc và README của plugin (số skill, agent, test, version) với code thật;
+   - nâng version trong `marketplace.json` lên bằng `plugin.json`. **Không bao giờ hạ version**: nếu `marketplace.json` cao hơn thì bot báo lỗi để bạn sửa tay;
+   - gỡ file rác bị track (`__pycache__/`, `*.pyc`, `.DS_Store`) khỏi git (file trên đĩa giữ nguyên);
+   - báo các file `.json` hỏng.
+3. Nếu có thay đổi: commit `chore(maintenance): …` dưới tên `github-actions[bot]`, chạy **`keel ci check`** (test, file cấm, secret) trên chính commit đó, và chỉ push lên `main` khi gate qua.
+4. Xoá các nhánh trên remote **đã merge vào main** và không có commit mới trong 3 ngày. Không bao giờ đụng `main`, `master`, `develop`, `release*` hay tag.
+
+Kết quả mỗi lần chạy hiện ở trang tóm tắt của run. Bot chỉ sửa số liệu và metadata, không sửa code plugin, và không ghi đè số đo lịch sử (ms, token) hay các mục "Mới ở 0.x".
+
+Chạy thử trên máy:
+
+```bash
+python3 tools/maintain.py --check                   # báo lệch, exit 1 nếu cần sửa
+python3 tools/maintain.py --fix                     # sửa trong working tree
+python3 tools/maintain.py --prune-branches --dry-run
+python3 -m unittest tools/test_maintain.py -v
+```
+
+**2. Dependabot (`.github/dependabot.yml`)**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các action trong `.github/workflows` (`actions/checkout`, `actions/setup-python`…). Keel không có thư viện Python bên ngoài, nên chỉ cần theo dõi mục này. Vì PR của Dependabot sửa `.github/workflows`, kiểm tra `policy` của gate sẽ báo fail cho tới khi bạn xem PR và gắn nhãn `keel-policy-change`. Gắn nhãn chính là bước bạn xác nhận đã duyệt.
+
+**Muốn bot thông minh hơn** (đọc issue, tự sửa lỗi nhỏ, viết changelog): có thể dùng Claude Code GitHub Action hoặc một tác vụ Claude chạy theo lịch. Cả hai cần bạn cấp quyền (API key, hoặc kết nối GitHub với Claude), nên chưa được bật sẵn.
+
 ---
 
 ## 14. Giới hạn và xử lý sự cố

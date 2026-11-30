@@ -201,6 +201,13 @@ plugins/keel/
   tests/test_keel.py
 ```
 
+## Bảo trì tự động
+
+- **`maintenance`** (GitHub Actions, 08:00 mỗi ngày): đồng bộ số skill/agent/test/version trong docs, nâng version trong `marketplace.json` (không bao giờ hạ), gỡ file rác bị track, chạy `keel ci check`, rồi commit `chore(maintenance): …` lên `main`. Bot cũng xoá các nhánh đã merge quá 3 ngày. Code của bot nằm ở `tools/maintain.py`, có test riêng.
+- **Dependabot**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các GitHub Action.
+
+Xem [mục 13.6](docs/HUONG-DAN.md#136-bot-bảo-trì-hằng-ngày).
+
 ## Cảm hứng
 
 Ý tưởng (không phải code) học từ: kiến trúc hook ba hạng và gate theo artifact của [sdlc-harness](https://github.com/hieubui2409/sdlc-harness-release); chuỗi brainstorm → plan → subagent-driven development và quy tắc "evidence over claims" của [obra/superpowers](https://github.com/obra/superpowers); grill-me, review hai lăng kính và handoff/retro của [mattpocock/skills](https://github.com/mattpocock/skills); định dạng skill của [anthropics/skills](https://github.com/anthropics/skills).
