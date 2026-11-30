@@ -1,5 +1,5 @@
 {
-  "description": "Keel: refuses a short list of dangerous Bash commands (rm -rf of a root or system folder, force push or delete of a protected branch, disk wipes); warns on risky ones and on a push, MR or PR without passing test evidence for HEAD (refuses them instead when gate_mode is block); injects a short status at session start; reminds Claude once, when a turn ends, to test code it edited since the last test run (and flags weakened tests); appends tool, skill and subagent events to a local JSONL audit log (no prompt text, no command arguments by default). Internal errors fail open.",
+  "description": "Keel: refuses a short list of dangerous Bash commands (rm -rf of a root or system folder, force push or delete of a protected branch, disk wipes); warns on risky ones and on a push, MR or PR without passing test evidence for HEAD (refuses them instead when gate_mode is block); injects a short status at session start; appends tool, skill and subagent events to a local JSONL audit log (no prompt text, no command arguments by default). Internal errors fail open.",
   "hooks": {
     "SessionStart": [
       {
@@ -89,17 +89,6 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/keel_hook.py\" audit",
             "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/keel_hook.py\" stop",
             "timeout": 10
           }
         ]

@@ -22,7 +22,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 6. Commit small and often on the feature branch with a clear message (if the user's workflow allows committing).
 
 ## Delegation (bigger plans)
-For independent tasks, dispatch the `keel:implementer` subagent with: the plan path, the task id, the exact files, and the verification command. Give one task per subagent; several independent tasks go out in one message, each with `isolation: "worktree"` when they touch neighbouring files, so parallel edits never collide. Review its diff before ticking the task — a subagent's "done" is a claim, not evidence.
+For independent tasks, dispatch the `keel:implementer` subagent with: the plan path, the task id, the exact files, and the verification command. Give one task per subagent. Review its diff before ticking the task — a subagent's "done" is a claim, not evidence.
 
 ## Stop and ask when
 - a task turns out wrong or much larger than planned (update the plan, get a yes),

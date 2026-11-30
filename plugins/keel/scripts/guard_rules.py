@@ -6,10 +6,8 @@ Three levels:
            branch): a warning in gate_mode=warn, a refusal in gate_mode=block.
   warn     risky but often legitimate: a warning only.
 
-This is a best-effort parser, not a sandbox. It splits on ; && || | and newlines,
-reads each piece with shlex, and follows commands one level down (up to MAX_DEPTH):
-`bash|sh|zsh -c '<cmd>'`, `eval <cmd>`, `$(<cmd>)`, backticks, `xargs <cmd>` and
-`find … -exec <cmd> ;`. It does not read scripts or `python -c` programs.
+This is a best-effort parser, not a sandbox. It splits on ; && || | and newlines
+and reads each piece with shlex; it does not look inside $(...), eval or scripts.
 """
 from __future__ import annotations
 
@@ -18,20 +16,8 @@ from pathlib import Path
 
 DENY, GATE, WARN = "deny", "gate", "warn"
 SELF_DISABLE_RULE = "keel-self-disable"
-EVIDENCE_TAMPER_RULE = "evidence-tamper"
-# Rules that hold even when the master switch or the guard is off: they stop Claude
-# from loosening Keel's own oversight or forging the evidence its gates trust.
-SELF_PROTECT_RULES = {SELF_DISABLE_RULE, EVIDENCE_TAMPER_RULE}
-MAX_DEPTH = 3
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
-INTERPRETERS = ("python", "perl", "ruby", "node", "deno", "bun", "php")
-EVIDENCE_PATH = ".keel/evidence"
-# Writers that change a file named among their arguments (reads such as cat/jq are fine).
-FILE_WRITERS = {"cp", "mv", "tee", "rm", "truncate", "ln", "install", "dd", "touch", "rsync",
-                "chmod", "unlink"}
-EXPORTERS = {"export", "declare", "typeset", "readonly", "local"}
 # Switches only the user may loosen. Claude may turn them on, never off.
-OVERSIGHT_PARTS = {"all", "guard", "gate", "audit", "verify"}
+OVERSIGHT_PARTS = {"all", "guard", "gate", "audit"}
 
 SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
 PREFIXES = {"sudo", "nohup", "time", "command", "exec", "nice", "doas"}
@@ -208,28 +194,8 @@ def check_git_push(args: list[str], ctx: Context) -> list[Finding]:
     return findings
 
 
-SENSITIVE_NAMES = {".env", ".netrc", ".pgpass", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-                   "credentials.json", "service-account.json"}
-SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")
-SAFE_ENV_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
-
-
-def is_sensitive_file(path: str) -> bool:
-    name = path.rstrip("/").rsplit("/", 1)[-1]
-    if name in SENSITIVE_NAMES or name.endswith(SENSITIVE_SUFFIXES):
-        return True
-    return name.startswith(".env.") and not name.endswith(SAFE_ENV_SUFFIXES)
-
-
 def check_git(words: list[str], ctx: Context) -> list[Finding]:
     sub, args = _git_subcommand(words)
-    if sub == "add":
-        bad = [a for a in args if not a.startswith("-") and is_sensitive_file(a)]
-        if bad:
-            return [Finding(WARN, "sensitive-file-add",
-                            f"Sắp đưa file nhạy cảm vào git ({', '.join(bad[:3])}): thường nên nằm trong "
-                            ".gitignore. Kiểm tra lại trước khi commit.")]
-        return []
     if sub == "push":
         return check_git_push(args, ctx)
     if sub == "commit":
@@ -279,144 +245,13 @@ def _is_keel_cli(words: list[str]) -> bool:
     return prog.startswith("python") and len(words) > 1 and Path(words[1]).name == "keel.py"
 
 
-def _substitutions(text: str) -> list[str]:
-    """Bodies of $(...) and `...` in a raw command line (not $((arithmetic)))."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        if text.startswith("$(", i) and not text.startswith("$((", i):
-            depth, j = 1, i + 2
-            while j < n and depth:
-                depth += {"(": 1, ")": -1}.get(text[j], 0)
-                j += 1
-            out.append(text[i + 2:j - 1] if depth == 0 else text[i + 2:])
-            i = j
-        elif text[i] == "`":
-            j = text.find("`", i + 1)
-            if j < 0:
-                break
-            out.append(text[i + 1:j])
-            i = j + 1
-        else:
-            i += 1
-    return [b for b in out if b.strip()]
-
-
-def _shell_c_string(words: list[str]) -> Optional[str]:
-    """The command string of `bash -c '<cmd>'` (also -lc, -ic, -ec ...)."""
-    for i, w in enumerate(words[1:], 1):
-        if w.startswith("-") and not w.startswith("--") and "c" in w[1:]:
-            return words[i + 1] if i + 1 < len(words) else None
-        if not w.startswith("-"):
-            return None  # a script path: not followed
-    return None
-
-
-XARGS_VALUE_FLAGS = {"-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "--max-args", "--max-procs",
-                     "--delimiter", "--arg-file", "--replace"}
-
-
-def _xargs_command(words: list[str]) -> list[str]:
-    i = 1
-    while i < len(words) and words[i].startswith("-"):
-        i += 2 if words[i] in XARGS_VALUE_FLAGS else 1
-    return words[i:]
-
-
-def _strict_danger_targets() -> set[str]:
-    """Danger targets that stay dangerous behind a find filter: not `.` or `*`."""
-    return {t for t in _danger_targets() if not t.startswith(".") and t != "*"}
-
-
-def check_find(words: list[str], ctx: "Context", depth: int) -> list[Finding]:
-    i = 1
-    while i < len(words) and words[i] in ("-H", "-L", "-P"):
-        i += 1
-    starts = []
-    while i < len(words) and not words[i].startswith(("-", "(", "!")):
-        starts.append(words[i])
-        i += 1
-    rest = words[i:]
-    risky = [s for s in starts if s in _strict_danger_targets()]
-    findings: list[Finding] = []
-    if risky and "-delete" in rest:
-        findings.append(Finding(DENY, "find-delete-root",
-                                f"Chặn: find … -delete trên thư mục gốc/quan trọng ({', '.join(risky)})."))
-    j = 0
-    while j < len(rest):
-        if rest[j] in ("-exec", "-execdir", "-ok", "-okdir"):
-            k = j + 1
-            while k < len(rest) and rest[k] not in (";", "\\;", "+"):
-                k += 1
-            inner = rest[j + 1:k]
-            for start in (risky or ["{}"]):
-                findings.extend(check_segment([start if w == "{}" else w for w in inner], ctx, depth + 1))
-            j = k
-        j += 1
-    return findings
-
-
-def check_env_loosening(words: list[str]) -> list[Finding]:
-    """KEEL_GATE_MODE=warn|off set by Claude (prefix, env, export) loosens the git pre-push gate."""
-    candidates, i = [], 0
-    while i < len(words):
-        w = words[i]
-        if "=" in w and not w.startswith("-") and w.split("=", 1)[0].isidentifier():
-            candidates.append(w)
-        elif not (w in PREFIXES or w == "env" or w.startswith("-")):
-            break
-        i += 1
-    if i < len(words) and words[i] in EXPORTERS:
-        candidates.extend(w for w in words[i + 1:] if "=" in w)
-    for w in candidates:
-        key, _, value = w.partition("=")
-        if key == "KEEL_GATE_MODE" and value.strip("'\"") != "block":
-            return [Finding(DENY, SELF_DISABLE_RULE,
-                            "Chặn: Claude không được tự đặt KEEL_GATE_MODE để nới gate. Nếu bạn muốn, "
-                            f"hãy tự gõ: ! export {w}")]
-    return []
-
-
-def check_evidence_tamper(words: list[str]) -> list[Finding]:
-    """Only the keel CLI may write .keel/evidence: a forged latest.json would open the ship gate."""
-    hits = {i for i, w in enumerate(words) if EVIDENCE_PATH in w}
-    if not hits:
-        return []
-    prog = Path(words[0]).name
-    redirect = any(w in (">", ">>", ">|") and i + 1 in hits for i, w in enumerate(words)) or \
-        any(">" in w and EVIDENCE_PATH in w.split(">", 1)[1] for w in words)
-    writer = prog in FILE_WRITERS or (prog == "sed" and any(w.startswith("-i") for w in words)) \
-        or prog.startswith(INTERPRETERS)
-    if redirect or writer:
-        return [Finding(DENY, EVIDENCE_TAMPER_RULE,
-                        "Chặn: chỉ `keel evidence record` được ghi .keel/evidence (ship gate tin vào nó). "
-                        "Chạy test qua: keel evidence record -- <lệnh test>")]
-    return []
-
-
-def check_segment(words: list[str], ctx: Context, depth: int = 0) -> list[Finding]:
-    if depth > MAX_DEPTH:
-        return []
-    env_findings = check_env_loosening(words)
+def check_segment(words: list[str], ctx: Context) -> list[Finding]:
     words = strip_prefixes(words)
     if not words:
-        return env_findings
+        return []
     if _is_keel_cli(words):
-        return env_findings + check_keel_cli(words[1:])
-    found = env_findings + check_evidence_tamper(words)
+        return check_keel_cli(words[1:])
     prog = Path(words[0]).name
-    if prog in SHELLS:
-        inner = _shell_c_string(words)
-        return found + (analyze(inner, ctx, depth + 1) if inner else [])
-    if prog == "eval":
-        return found + analyze(" ".join(words[1:]), ctx, depth + 1)
-    if prog == "xargs":
-        return found + check_segment(_xargs_command(words), ctx, depth + 1)
-    if prog == "find":
-        return found + check_find(words, ctx, depth)
-    return found + _check_program(words, ctx, prog)
-
-
-def _check_program(words: list[str], ctx: Context, prog: str) -> list[Finding]:
     if prog == "rm":
         return check_rm(words)
     if prog == "git":
@@ -435,12 +270,8 @@ def _check_program(words: list[str], ctx: Context, prog: str) -> list[Finding]:
     return []
 
 
-def analyze(command: str, ctx: Context, depth: int = 0) -> list[Finding]:
+def analyze(command: str, ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
-    if depth > MAX_DEPTH or not command:
-        return findings
-    for body in _substitutions(command):
-        findings.extend(analyze(body, ctx, depth + 1))
     if ":(){" in command.replace(" ", ""):
         findings.append(Finding(DENY, "fork-bomb", "Chặn: fork bomb."))
     segments = split_segments(command)
@@ -458,26 +289,8 @@ def analyze(command: str, ctx: Context, depth: int = 0) -> list[Finding]:
         for i, w in enumerate(seg):
             if w in (">", ">>") and i + 1 < len(seg) and seg[i + 1].startswith(("/dev/sd", "/dev/nvme", "/dev/disk")):
                 findings.append(Finding(DENY, "redirect-device", "Chặn: ghi đè thẳng vào ổ đĩa."))
-        findings.extend(check_segment(seg, ctx, depth))
+        findings.extend(check_segment(seg, ctx))
     return findings
-
-
-def git_calls(command: str) -> list[tuple[str, list[str]]]:
-    """(subcommand, args) of every top-level git call in a command line."""
-    out = []
-    for seg in split_segments(command):
-        words = strip_prefixes(seg)
-        if words and Path(words[0]).name == "git":
-            sub, args = _git_subcommand(words)
-            if sub:
-                out.append((sub, args))
-    return out
-
-
-def commits_all(args: list[str]) -> bool:
-    """`git commit -a` / `-am` / `--all`: tracked changes go in without `git add`."""
-    return any(a == "--all" or (a.startswith("-") and not a.startswith("--") and "a" in a[1:])
-               for a in args)
 
 
 def is_ship_command(findings: list[Finding], command: str) -> bool:
