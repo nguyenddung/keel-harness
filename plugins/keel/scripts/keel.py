@@ -25,6 +25,8 @@
   keel.py proof run                     run the bug proofs in .keel/proofs
   keel [-P PROFILE] [claude args…]     start the Keel CLI (Claude Code + Keel look); e.g. keel -c
   keel.py cli init | show               customise it: ~/.config/keel/cli.json
+  keel.py ci check [--base REF] [--junit F] hard gate for CI (fail-closed)
+  keel.py ci init [--platform gitlab|github] vendor Keel + write the CI job
   keel.py bench [-n N] [--compare CMD] [--tokens]
                                         measure hook latency and token cost
 """
@@ -561,6 +563,17 @@ def main(argv=None) -> int:
     a.add_argument("--force", action="store_true")
     a.set_defaults(fn=lambda a: __import__("cli_launch").cli_init(a.force) if a.action == "init"
                    else __import__("cli_launch").cli_show())
+    a = sub.add_parser("ci", help="hard gate for CI: keel ci check | keel ci init")
+    a.add_argument("action", choices=["check", "init"])
+    a.add_argument("--base", help="(check) base commit/ref; default: from CI env or fork point")
+    a.add_argument("--junit", help="(check) write a JUnit XML report here")
+    a.add_argument("--json", action="store_true")
+    a.add_argument("--only", action="append", choices=["tests", "forbidden", "policy", "plan", "mutation"],
+                   help="(check) run only these checks (repeatable)")
+    a.add_argument("--platform", choices=["gitlab", "github"], help="(init) default: from the origin URL")
+    a.add_argument("--force", action="store_true", help="(init) refresh the vendored copy/workflow")
+    a.set_defaults(fn=lambda a: __import__("ci_gate").check(_root(), a.base, a.junit, a.json, a.only)
+                   if a.action == "check" else __import__("ci_gate").init(_root(), a.platform, a.force))
     a = sub.add_parser("bench", help="measure hook latency and always-on token cost")
     a.add_argument("-n", type=int, default=30)
     a.add_argument("--compare", help="another hook command to time with the same payloads")

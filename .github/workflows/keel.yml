@@ -1,0 +1,22 @@
+# Keel CI gate for the Keel repo itself (dogfooding `keel ci check`).
+# Hard block: Settings → Branches/Rulesets → main → "Require status checks to pass" → keel-gate.
+name: keel-gate
+on:
+  pull_request:
+  push:
+jobs:
+  keel-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 plugins/keel/scripts/keel.py ci check --junit keel-gate.xml
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keel-gate-report
+          path: keel-gate.xml

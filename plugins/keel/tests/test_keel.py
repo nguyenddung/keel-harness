@@ -848,3 +848,206 @@ class CliTest(RepoTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CiGateTest(RepoTestCase):
+    """`keel ci check` / `keel ci init`: the fail-closed gate a pipeline runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("switch", "-q", "main")
+        self.write("pkg/__init__.py", "")
+        self.write("pkg/age.py", "def is_adult(age):\n    return age >= 18\n")
+        self.write("tests/__init__.py", "")
+        self.write("tests/test_age.py", "import unittest\nfrom pkg.age import is_adult\n\n\nclass T(unittest.TestCase):\n"
+                   "    def test_adult(self):\n        self.assertTrue(is_adult(30))\n\n"
+                   "    def test_kid(self):\n        self.assertFalse(is_adult(5))\n")
+        self.base_policy({})
+        self.git("switch", "-q", "feat/x")
+        self.git("reset", "-q", "--hard", "main")
+        for k in [k for k in self.env if k.startswith(("GITLAB_", "CI_", "GITHUB_"))]:
+            self.env.pop(k)
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def base_policy(self, ci, **top):
+        """Commit a policy on main (the base the gate reads it from)."""
+        branch = subprocess.run(["git", "branch", "--show-current"], cwd=self.root, capture_output=True,
+                                text=True).stdout.strip()
+        self.git("switch", "-q", "main")
+        cfg = {"test_command": f"{sys.executable} -m unittest -q", "ci": ci, **top}
+        self.write(".keel/config.json", json.dumps(cfg))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "policy")
+        if branch and branch != "main":
+            self.git("switch", "-q", branch)
+            self.git("rebase", "-q", "main")
+
+    def gate(self, *args, env=None):
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--base", "main", "--json", *args],
+                              cwd=self.root, capture_output=True, text=True, env={**self.env, **(env or {})})
+        data = None
+        if proc.stdout.strip().startswith("{") or "{\n" in proc.stdout:
+            data = json.loads(proc.stdout[proc.stdout.index("{\n"):])
+        return proc.returncode, data, proc
+
+    def status(self, data, name):
+        return {r["name"]: r["status"] for r in data["results"]}[name]
+
+    def commit(self, msg="change"):
+        self.git("add", "-A")
+        self.git("commit", "-qm", msg)
+
+    def test_clean_change_passes_and_writes_junit(self):
+        self.write("pkg/age.py", "def is_adult(age):\n    return age >= 18  # same\n")
+        self.commit()
+        report = Path(self.tmp.name) / "r.xml"
+        rc, data, proc = self.gate("--junit", str(report))
+        self.assertEqual(0, rc, proc.stdout + proc.stderr)
+        self.assertTrue(data["passed"])
+        self.assertIn('failures="0"', report.read_text())
+
+    def test_failing_tests_block(self):
+        self.write("pkg/age.py", "def is_adult(age):\n    return age > 99\n")
+        self.commit()
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertEqual("fail", self.status(data, "tests"))
+
+    def test_zero_tests_block(self):
+        # a runner that exits 0 without running anything (e.g. a wrong path or filter)
+        self.base_policy({}, test_command=f"{sys.executable} -c \"print('Ran 0 tests in 0.000s')\"")
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertIn("không chạy test nào", {r["name"]: r["summary"] for r in data["results"]}["tests"])
+
+    def test_forbidden_files_block_but_deleting_them_is_fine(self):
+        self.write(".env", "SECRET=1\n")
+        self.commit()
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertEqual("fail", self.status(data, "forbidden"))
+        self.git("rm", "-q", ".env")
+        self.commit("remove")
+        rc, data, _ = self.gate()
+        self.assertEqual("pass", self.status(data, "forbidden"))
+
+    def test_mr_cannot_loosen_its_own_policy(self):
+        # the MR switches tests off and breaks the code: the base policy still runs the tests
+        self.write(".keel/config.json", json.dumps({"test_command": "true", "ci": {"run_tests": False}}))
+        self.write("pkg/age.py", "def is_adult(age):\n    return False\n")
+        self.commit("sneaky")
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertEqual("fail", self.status(data, "tests"))
+        self.assertEqual("fail", self.status(data, "policy"))
+        self.assertTrue(data["policy_source"].startswith("base"))
+
+    def test_policy_change_allowed_with_label_on_gitlab_mr(self):
+        self.write(".keel/config.json", json.dumps({"test_command": f"{sys.executable} -m unittest -q",
+                                                     "ci": {"min_mutation_score": 0.5}}))
+        self.commit("tighten")
+        base = subprocess.run(["git", "rev-parse", "main"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        mr = {"GITLAB_CI": "true", "CI_MERGE_REQUEST_DIFF_BASE_SHA": base,
+              "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/x", "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "main"}
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--json"], cwd=self.root,
+                              capture_output=True, text=True, env={**self.env, **mr})
+        data = json.loads(proc.stdout[proc.stdout.index("{\n"):])
+        self.assertEqual("gitlab", data["platform"])
+        self.assertEqual("fail", self.status(data, "policy"))
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--json"], cwd=self.root, capture_output=True,
+                              text=True, env={**self.env, **mr, "CI_MERGE_REQUEST_LABELS": "bug,keel-policy-change"})
+        data = json.loads(proc.stdout[proc.stdout.index("{\n"):])
+        self.assertEqual("pass", self.status(data, "policy"))
+        self.assertEqual(0, proc.returncode, proc.stdout)
+
+    def test_push_pipeline_skips_policy_check(self):
+        self.write(".github/workflows/x.yml", "name: x\n")
+        self.commit()
+        base = subprocess.run(["git", "rev-parse", "main"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        ev = Path(self.tmp.name) / "event.json"
+        ev.write_text(json.dumps({"before": base}))
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--json"], cwd=self.root, capture_output=True,
+                              text=True, env={**self.env, "GITHUB_ACTIONS": "true", "GITHUB_REF_NAME": "main",
+                                              "GITHUB_EVENT_PATH": str(ev)})
+        data = json.loads(proc.stdout[proc.stdout.index("{\n"):])
+        self.assertEqual(("github", base), (data["platform"], data["base"]))
+        self.assertEqual("skip", self.status(data, "policy"))
+
+    def test_github_pr_reads_labels_and_base(self):
+        remote = Path(self.tmp.name) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "--no-verify", "origin", "main")
+        self.git("fetch", "-q", "origin")
+        self.write(".keel/config.json", json.dumps({"test_command": f"{sys.executable} -m unittest -q"}))
+        self.commit()
+        ev = Path(self.tmp.name) / "event.json"
+        ev.write_text(json.dumps({"pull_request": {"labels": [{"name": "keel-policy-change"}]}}))
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--json"], cwd=self.root, capture_output=True,
+                              text=True, env={**self.env, "GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "main",
+                                              "GITHUB_HEAD_REF": "feat/x", "GITHUB_EVENT_PATH": str(ev)})
+        data = json.loads(proc.stdout[proc.stdout.index("{\n"):])
+        self.assertEqual("feat/x", data["branch"])
+        self.assertEqual("pass", self.status(data, "policy"))
+
+    def test_plan_required_and_must_be_done(self):
+        self.base_policy({"require_plan": ["feat/*"]})
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertIn("cần một plan", {r["name"]: r["summary"] for r in data["results"]}["plan"])
+        self.write(".keel/plans/261130-x/plan.md", "# X\n\nStatus: in-progress\nBranch: feat/x\n\n- [x] T1\n- [ ] T2\n")
+        self.commit("plan")
+        rc, data, _ = self.gate()
+        self.assertEqual("fail", self.status(data, "plan"))
+        self.write(".keel/plans/261130-x/plan.md", "# X\n\nStatus: done\nBranch: feat/x\n\n- [x] T1\n- [x] T2\n")
+        self.commit("done")
+        rc, data, _ = self.gate()
+        self.assertEqual("pass", self.status(data, "plan"))
+
+    def test_mutation_threshold(self):
+        self.base_policy({"min_mutation_score": 1.0})
+        self.write("pkg/age.py", "# v2\ndef is_adult(age):\n    return 18 <= age\n")
+        self.commit()
+        rc, data, _ = self.gate()
+        self.assertEqual(1, rc)
+        self.assertEqual("fail", self.status(data, "mutation"))
+        self.write("tests/test_edge.py", "import unittest\nfrom pkg.age import is_adult\n\n\nclass E(unittest.TestCase):\n"
+                   "    def test_18(self):\n        self.assertTrue(is_adult(18))\n        self.assertFalse(is_adult(17))\n")
+        self.commit("edge")
+        rc, data, proc = self.gate()
+        self.assertEqual("pass", self.status(data, "mutation"), proc.stdout)
+
+    def test_internal_error_fails_closed(self):
+        report = Path(self.tmp.name) / "r.xml"
+        proc = subprocess.run([sys.executable, str(CLI), "ci", "check", "--base", "no-such-ref", "--junit", str(report)],
+                              cwd=self.root, capture_output=True, text=True, env=self.env)
+        self.assertEqual(2, proc.returncode)
+        self.assertIn("fail-closed", proc.stderr)
+        self.assertIn('failures="1"', report.read_text())
+
+    def test_init_gitlab_vendors_keel_that_runs_standalone(self):
+        out = self.cli("ci", "init", "--platform", "gitlab")
+        self.assertEqual(0, out.returncode, out.stderr)
+        yml = (self.root / ".keel" / "ci" / "keel.gitlab-ci.yml").read_text()
+        self.assertIn("python3 .keel/ci/keel/keel.py ci check --junit keel-gate.xml", yml)
+        self.assertIn('GIT_DEPTH: "0"', yml)
+        vendored = self.root / ".keel" / "ci" / "keel"
+        self.assertTrue((vendored / "ci_gate.py").exists())
+        self.assertFalse((vendored / "bench.py").exists())
+        self.commit("add keel ci")
+        proc = subprocess.run([sys.executable, str(vendored / "keel.py"), "ci", "check", "--base", "main",
+                               "--only", "tests", "--only", "forbidden"],
+                              cwd=self.root, capture_output=True, text=True, env=self.env)
+        self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+        self.assertIn("KẾT QUẢ: QUA", proc.stdout)
+
+    def test_init_github_writes_workflow(self):
+        self.assertEqual(0, self.cli("ci", "init", "--platform", "github").returncode)
+        wf = (self.root / ".github" / "workflows" / "keel.yml").read_text()
+        self.assertIn("fetch-depth: 0", wf)
+        self.assertIn("ci check", wf)
+        self.assertNotEqual("", self.cli("ci", "init", "--platform", "github").stdout)  # refuses overwrite quietly

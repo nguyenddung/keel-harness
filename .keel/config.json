@@ -1,0 +1,9 @@
+{
+  "test_command": "python3 -m unittest discover -s plugins/keel/tests -q",
+  "ci": {
+    "run_tests": true,
+    "require_plan": [],
+    "min_mutation_score": null,
+    "policy_change_label": "keel-policy-change"
+  }
+}
