@@ -17,7 +17,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 1. **Red:** write the test the task names. Run it. It must fail, and for the expected reason. (Follow the tdd skill.)
 2. **Green:** write the minimum code to pass. Run the test again.
 3. **Refactor** only with tests green.
-4. Run the task's verification command; read the output.
+4. Run the task's verification command, then `keel affected --run` (only the tests the change can reach — fast); read the output.
 5. Tick the task `- [x]` in plan.md. If you deviated from the plan, add a line to `## Log` saying what and why.
 6. Commit small and often on the feature branch with a clear message (if the user's workflow allows committing).
 
@@ -30,4 +30,4 @@ For independent tasks, dispatch the `keel:implementer` subagent with: the plan p
 - you would need to touch files outside the plan's scope.
 
 ## Finish
-All tasks ticked → run the test skill (records evidence) → then the review skill.
+All tasks ticked → `keel mutate` on the changed lines (add tests for real survivors) → the test skill (full suite, records evidence) → the review skill.

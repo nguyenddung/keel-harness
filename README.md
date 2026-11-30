@@ -37,6 +37,11 @@ claude
 > /keel:go                             # "bước tiếp theo là gì?"
 ```
 
+Ba công cụ cho độ kỹ và tốc độ:
+- `keel affected --run`: chỉ chạy test bị ảnh hưởng (theo đồ thị import Python), thay vì cả suite.
+- `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
+- `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
+
 Nhánh `spike/*`, `explore/*` hay `experiment/*` là **chế độ khám phá**: không gate, không bắt plan hay TDD; guard vẫn chạy. Hook đi đường nhanh: phần lớn lệnh Bash chỉ tốn khoảng **6ms** trên thời gian khởi động Python (0.3.0 tốn khoảng 65ms); đo bằng `keel bench`.
 
 ## Quy trình
@@ -153,7 +158,7 @@ Cấu trúc:
 plugins/keel/
   .claude-plugin/plugin.json
   skills/<tên>/SKILL.md      17 skill
-  agents/*.md                implementer, spec-reviewer, standards-reviewer
+  agents/*.md                implementer, spec-reviewer, standards-reviewer, bug-prover
   hooks/hooks.json           đăng ký hook
   hooks/keel_hook.py         entry point: pre-bash | audit | session-start
   scripts/guard_rules.py     luật đánh giá lệnh Bash
@@ -163,6 +168,8 @@ plugins/keel/
   scripts/fastpath.py        bộ lọc nhanh không import
   scripts/init_repo.py       keel init / keel state
   scripts/bench.py           keel bench
+  scripts/affected.py        keel affected (đồ thị import)
+  scripts/mutate.py          keel mutate
   templates/plan.md
   tests/test_keel.py
 ```

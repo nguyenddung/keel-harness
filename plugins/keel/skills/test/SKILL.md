@@ -17,6 +17,11 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 5. **On failure:** do not re-run hoping for green. Diagnose with the debug skill. A flaky test is a bug: note it in the plan Log.
 6. Optional extra checks the project uses (lint, type check): run them too and report, e.g. `uv run ruff check .`, `uv run mypy`.
 
+## Fast inner loop vs full evidence
+- **While iterating** (after each edit, each cook task): `keel affected --run` runs only the test files that import the changed modules (Python import graph; falls back to the full suite when pyproject, lock files or a root conftest change). Seconds instead of minutes. It records **no** evidence.
+- **Before review/ship:** the full suite through `keel evidence record` (step 3). Only this counts for the ship gate.
+- **Are the new tests strong enough?** `keel mutate` makes small wrong versions of the changed lines (`>=`→`>`, `and`→`or`, `n`→`n+1`, `return x`→`return None`…) and reports which ones the tests do not catch. Run it once per feature before review; add tests for real survivors.
+
 ## Status
 `keel evidence status` says whether evidence covers HEAD. Re-record after every new commit.
 

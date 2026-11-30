@@ -20,6 +20,9 @@
   keel.py init [--dry-run] [--force] [--chain] [--no-prepush]
                                         set this repo up in one command
   keel.py state                         repo state as JSON (branch, mode, evidence, plans…)
+  keel.py affected [--base REF] [--run] tests the change can affect; --run runs only them
+  keel.py mutate [--max N] [--file F]  mutation test the changed lines
+  keel.py proof run                     run the bug proofs in .keel/proofs
   keel.py bench [-n N] [--compare CMD] [--tokens]
                                         measure hook latency and token cost
 """
@@ -31,6 +34,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -362,6 +366,123 @@ def prepush_cmd(args) -> int:
     return 0 if ok else 1
 
 
+# ── phase 2: affected tests, mutation, proofs ───────────────────────────────
+
+def affected_cmd(args) -> int:
+    import affected as af
+    root = _root()
+    base = args.base or af.default_base(root)
+    changed = af.changed_files(root, base)
+    sel = af.affected_tests(root, changed)
+    cfg = kl.load_config(root)
+    cmd = None if sel["full"] else af.selective_command(cfg.get("test_command"), sel["tests"])
+    if args.json:
+        print(json.dumps({"base": base, "changed": changed, **sel, "command": cmd},
+                         ensure_ascii=False, indent=2))
+        if not args.run:
+            return 0
+    else:
+        print(f"base: {base[:12]} · {len(changed)} file thay đổi")
+        if sel["full"]:
+            print(f"→ chạy cả suite: {sel['reason']}")
+        elif not sel["tests"]:
+            print("→ không test nào bị ảnh hưởng" + (" (chỉ đổi file không phải Python)" if changed else ""))
+        else:
+            print(f"→ {len(sel['tests'])} file test bị ảnh hưởng:")
+            for t in sel["tests"]:
+                print(f"   {t}")
+        if sel.get("unmapped"):
+            print(f"   (không ánh xạ được: {', '.join(sel['unmapped'][:8])})")
+    if not args.run:
+        return 0
+    if sel["full"] or (sel["tests"] and not cmd):
+        cmd = cfg.get("test_command")
+        if not cmd:
+            sys.exit("keel: chưa có test_command (chạy keel init)")
+        print(f"$ {cmd}  (cả suite)")
+    elif not sel["tests"]:
+        return 0
+    else:
+        print(f"$ {cmd}")
+    kl.audit_write({"event": "affected_run", "cwd": str(root), "tests": len(sel["tests"]),
+                    "full": sel["full"]}, cfg)
+    sys.stdout.flush()
+    rc = subprocess.run(cmd, shell=True, cwd=str(root)).returncode
+    print("\n(chỉ là vòng lặp nhanh: không ghi evidence; trước khi ship chạy /keel:test cả suite)")
+    return rc
+
+
+def mutate_cmd(args) -> int:
+    import affected as af
+    import mutate as mu
+    root = _root()
+    base = args.base or af.default_base(root)
+    rep = mu.run(root, base, args.max, args.timeout, args.file)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
+        return 0
+    if rep["restored"]:
+        print(f"! khôi phục file từ lần chạy bị ngắt: {', '.join(rep['restored'])}")
+    if rep.get("note"):
+        print(rep["note"])
+    for s in rep["skipped"]:
+        print(f"- bỏ qua {s['file']}: {s['reason']}")
+    if rep["total"]:
+        pct = int(100 * rep["killed"] / rep["total"])
+        print(f"\nMutation trên dòng vừa sửa: {rep['killed']}/{rep['total']} bị test bắt ({pct}%)")
+        if rep["survived"]:
+            print("Sống sót (test không phát hiện code sai ở đây):")
+            for s in rep["survived"]:
+                print(f"   {s['file']}:{s['line']}  {s['mutation']}")
+            print("→ thêm test chốt đúng hành vi đó (biên, nhánh, giá trị trả về), "
+                  "hoặc ghi lý do nếu đó là mutant tương đương.")
+    return 0
+
+
+def proof_cmd(args) -> int:
+    root = _root()
+    pdir = root / kl.KEEL_DIR / "proofs"
+    proofs = sorted(pdir.glob("**/test_*.py")) if pdir.is_dir() else []
+    if not proofs:
+        print("(chưa có proof: agent keel:bug-prover viết vào .keel/proofs/test_*.py)")
+        return 0
+    cmd0 = kl.load_config(root).get("test_command") or "python3 -m pytest -q"
+    results = []
+    for p in proofs:
+        rel = str(p.relative_to(root))
+        if "pytest" in cmd0:
+            cmd = f"{cmd0} -p no:cacheprovider {shlex.quote(rel)}"
+        else:
+            # `.keel` is not an importable package name, so let unittest discover the
+            # file from its own folder; the repo root stays importable via the cwd.
+            head = cmd0.split(" discover", 1)[0]
+            runner, _, flags = head.partition("-m unittest")   # `discover` must come first
+            folder = shlex.quote(str(p.parent.relative_to(root)))
+            cmd = (f"{runner}-m unittest discover -s {folder} -t {folder} "
+                   f"-p {shlex.quote(p.name)} {flags.strip()}").strip()
+        proc = subprocess.run(cmd, shell=True, cwd=str(root), capture_output=True, text=True)
+        out = proc.stdout + proc.stderr
+        # Only an assertion failure proves a bug; an import/syntax/fixture error proves nothing.
+        if proc.returncode == 0:
+            verdict = "not-reproduced"
+        elif "pytest" in cmd0:
+            verdict = "confirmed" if proc.returncode == 1 and not re.search(r"\d+ errors?\b", out) else "error"
+        else:
+            verdict = "error" if "errors=" in out or "failures=" not in out else "confirmed"
+        results.append({"proof": rel, "verdict": verdict, "tail": out.strip().splitlines()[-3:]})
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+    else:
+        label = {"confirmed": "✘ BUG XÁC NHẬN (test fail trên code hiện tại)",
+                 "not-reproduced": "○ không tái hiện (test pass) → bỏ finding",
+                 "error": "? proof lỗi (import/cú pháp) → sửa proof"}
+        for r in results:
+            print(f"{r['proof']}: {label[r['verdict']]}")
+    kl.audit_write({"event": "proof_run", "cwd": str(root),
+                    "confirmed": sum(r["verdict"] == "confirmed" for r in results), "total": len(results)})
+    return 0
+
+
 def init_cmd(args) -> int:
     import init_repo
     root = _root()
@@ -412,6 +533,22 @@ def main(argv=None) -> int:
     a = sub.add_parser("state", help="repo state as JSON (used by /keel:go)")
     a.set_defaults(fn=lambda a: print(json.dumps(
         __import__("init_repo").state(kl.repo_root(Path.cwd())), ensure_ascii=False, indent=2)) or 0)
+    a = sub.add_parser("affected", help="tests affected by the change (import graph)")
+    a.add_argument("--base", help="git ref to diff against (default: fork point with origin)")
+    a.add_argument("--run", action="store_true", help="run only those tests")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=affected_cmd)
+    a = sub.add_parser("mutate", help="mutation test the changed lines")
+    a.add_argument("--base")
+    a.add_argument("--max", type=int, default=25, help="max mutants (default 25)")
+    a.add_argument("--timeout", type=float, default=60, help="seconds per test run")
+    a.add_argument("--file", action="append", help="only this file (repeatable)")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=mutate_cmd)
+    a = sub.add_parser("proof", help="run bug proofs in .keel/proofs")
+    a.add_argument("action", choices=["run"])
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=proof_cmd)
     a = sub.add_parser("bench", help="measure hook latency and always-on token cost")
     a.add_argument("-n", type=int, default=30)
     a.add_argument("--compare", help="another hook command to time with the same payloads")

@@ -457,6 +457,156 @@ class PrePushTest(RepoTestCase):
         self.assertEqual("deny", out["hookSpecificOutput"]["permissionDecision"])
 
 
+class PhaseTwoTest(RepoTestCase):
+    """Affected-test selection, mutation testing and bug proofs on a small package."""
+
+    def setUp(self):
+        super().setUp()
+        w = lambda rel, text: (self.root / rel).parent.mkdir(parents=True, exist_ok=True) or \
+            (self.root / rel).write_text(text)
+        self.w = w
+        w("pkg/__init__.py", "")
+        w("tests/__init__.py", "")
+        w("pkg/age.py", "# boundary lives here\ndef is_adult(age):\n    return age >= 18\n")
+        w("pkg/greet.py", "from .age import is_adult\n\n\ndef greet(n, a):\n"
+                          "    return f'Hi {n}' if is_adult(a) else 'Hi kid'\n")
+        w("pkg/other.py", "def add(a, b):\n    return a + b\n")
+        w("tests/test_greet.py", "import unittest\nfrom pkg.greet import greet\n\n\nclass T(unittest.TestCase):\n"
+                                 "    def test_adult(self):\n        self.assertEqual('Hi A', greet('A', 30))\n\n"
+                                 "    def test_kid(self):\n        self.assertEqual('Hi kid', greet('B', 5))\n")
+        w("tests/test_other.py", "import unittest\nfrom pkg.other import add\n\n\nclass T(unittest.TestCase):\n"
+                                 "    def test_add(self):\n        self.assertEqual(3, add(1, 2))\n")
+        w(".keel/config.json", '{"test_command": "%s -m unittest -q"}' % sys.executable)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "pkg")
+        self.base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                                   text=True).stdout.strip()
+
+    def affected(self, *extra):
+        out = self.cli("affected", "--base", self.base, "--json", *extra)
+        self.assertEqual(0, out.returncode, out.stderr)
+        return json.loads(out.stdout[: out.stdout.rindex("}") + 1])
+
+    def test_transitive_relative_import_selects_only_importers(self):
+        self.w("pkg/age.py", "def is_adult(age):\n    return age >= 21\n")
+        sel = self.affected()
+        self.assertFalse(sel["full"])
+        self.assertEqual(["tests/test_greet.py"], sel["tests"])
+        self.assertIn("tests/test_greet.py", sel["command"])
+
+    def test_unrelated_change_selects_nothing_and_untracked_test_is_selected(self):
+        self.w("README.md", "docs\n")
+        self.assertEqual([], self.affected()["tests"])
+        self.w("tests/test_new.py", "import unittest\n")
+        self.assertEqual(["tests/test_new.py"], self.affected()["tests"])
+
+    def test_config_changes_run_everything(self):
+        self.w("pyproject.toml", "[project]\nname='x'\n")
+        self.assertTrue(self.affected()["full"])
+
+    def test_conftest_covers_its_folder(self):
+        self.w("tests/conftest.py", "from pkg import other\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "conftest")
+        self.base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                                   text=True).stdout.strip()
+        self.w("pkg/other.py", "def add(a, b):\n    return b + a\n")
+        self.assertEqual(["tests/test_greet.py", "tests/test_other.py"], self.affected()["tests"])
+
+    def test_src_layout(self):
+        self.w("src/lib2/__init__.py", "")
+        self.w("src/lib2/core.py", "X = 1\n")
+        self.w("tests/test_core.py", "from lib2.core import X\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "src")
+        self.base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                                   text=True).stdout.strip()
+        self.w("src/lib2/core.py", "X = 2\n")
+        self.assertEqual(["tests/test_core.py"], self.affected()["tests"])
+
+    def test_selective_command(self):
+        import affected as af
+        self.assertEqual("uv run pytest -q a.py b.py", af.selective_command("uv run pytest -q", ["a.py", "b.py"]))
+        self.assertEqual("python3 -m unittest a.py", af.selective_command("python3 -m unittest discover -s t", ["a.py"]))
+        self.assertIsNone(af.selective_command("npm test", ["a.py"]))
+
+    def test_affected_run_exit_code(self):
+        self.w("pkg/age.py", "def is_adult(age):\n    return age >= 99\n")
+        out = self.cli("affected", "--base", self.base, "--run")
+        self.assertNotEqual(0, out.returncode)
+        self.assertIn("không ghi evidence", out.stdout)
+        self.assertFalse((self.root / ".keel" / "evidence").exists())
+
+    def mutate(self, *extra):
+        out = self.cli("mutate", "--base", self.base, "--json", "--timeout", "30", *extra)
+        self.assertEqual(0, out.returncode, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_mutation_finds_untested_boundary_and_restores_file(self):
+        new = "# boundary lives here\ndef is_adult(age):\n    return age >= 18 and age < 150  # upper\n"
+        self.w("pkg/age.py", new)
+        rep = self.mutate()
+        self.assertGreater(rep["total"], 3)
+        survived = {s["mutation"] for s in rep["survived"]}
+        self.assertIn("18 → 19", survived)             # no test at exactly 18
+        self.assertNotIn(">= → <", survived)           # the flipped comparison is caught
+        self.assertEqual(new, (self.root / "pkg" / "age.py").read_text())   # comments kept, bytes equal
+        self.assertEqual([], list((self.root / ".keel/cache/mutate-backup").rglob("*.orig")))
+
+    def test_mutation_score_rises_with_a_boundary_test(self):
+        self.w("pkg/age.py", "# boundary lives here\ndef is_adult(age):\n    return 18 <= age\n")
+        weak = self.mutate()
+        self.assertIn("18 → 19", {s["mutation"] for s in weak["survived"]})
+        self.w("tests/test_edge.py", "import unittest\nfrom pkg.age import is_adult\n\n\nclass T(unittest.TestCase):\n"
+                                     "    def test_18(self):\n        self.assertTrue(is_adult(18))\n"
+                                     "        self.assertFalse(is_adult(17))\n")
+        strong = self.mutate()
+        self.assertGreater(strong["score"], weak["score"])
+        self.assertEqual([], strong["survived"])
+
+    def test_mutation_restores_leftover_backup(self):
+        orig = (self.root / "pkg" / "other.py").read_text()
+        b = self.root / ".keel/cache/mutate-backup/pkg/other.py.orig"
+        b.parent.mkdir(parents=True)
+        b.write_text(orig)
+        (self.root / "pkg" / "other.py").write_text("def add(a, b):\n    return a - b\n")  # crash leftover
+        rep = self.mutate()
+        self.assertEqual(["pkg/other.py"], rep["restored"])
+        self.assertEqual(orig, (self.root / "pkg" / "other.py").read_text())
+
+    def test_mutation_skips_untested_and_red_files(self):
+        self.w("pkg/lonely.py", "def f(x):\n    return x > 1\n")
+        self.w("pkg/other.py", "def add(a, b):\n    return a * b\n")      # breaks test_other
+        rep = self.mutate()
+        reasons = {s["file"]: s["reason"] for s in rep["skipped"]}
+        self.assertIn("không test nào", reasons["pkg/lonely.py"])
+        self.assertIn("fail sẵn", reasons["pkg/other.py"])
+
+    def test_proofs_confirm_and_reject(self):
+        proofs = self.root / ".keel" / "proofs"
+        proofs.mkdir(parents=True)
+        (proofs / "test_proof_bug.py").write_text(
+            "import unittest\nfrom pkg.age import is_adult\n\n\nclass P(unittest.TestCase):\n"
+            "    def test_17_is_minor(self):\n        self.assertFalse(is_adult(17.5))\n"
+            "    def test_dummy(self):\n        self.assertTrue(is_adult(18))\n")
+        (proofs / "test_proof_ok.py").write_text(
+            "import unittest\nfrom pkg.age import is_adult\n\n\nclass P(unittest.TestCase):\n"
+            "    def test_30(self):\n        self.assertTrue(is_adult(30))\n")
+        (proofs / "test_proof_broken.py").write_text("import nope_missing_module\n")
+        self.w("pkg/age.py", "def is_adult(age):\n    return age >= 17\n")    # the bug
+        out = json.loads(self.cli("proof", "run", "--json").stdout)
+        verdicts = {Path(r["proof"]).name: r["verdict"] for r in out}
+        self.assertEqual({"test_proof_bug.py": "confirmed", "test_proof_ok.py": "not-reproduced",
+                          "test_proof_broken.py": "error"}, verdicts)
+
+    def test_gitignore_upgrade(self):
+        (self.root / ".keel" / ".gitignore").write_text("evidence/\nhandoff/\n")
+        kl.ensure_keel_dir(self.root)
+        text = (self.root / ".keel" / ".gitignore").read_text()
+        self.assertIn("cache/", text)
+        self.assertIn("proofs/", text)
+
+
 class CliTest(RepoTestCase):
     def test_plan_lifecycle(self):
         out = self.cli("plan", "new", "Add Retry Logic", "--title", "Add retry")

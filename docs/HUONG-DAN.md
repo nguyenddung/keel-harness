@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.4.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.5.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -10,7 +10,7 @@ Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, aud
 2. [Cài đặt](#2-cài-đặt)
 3. [Bức tranh tổng thể](#3-bức-tranh-tổng-thể)
 4. [Từng skill: khi nào dùng, gõ gì, được gì](#4-từng-skill-khi-nào-dùng-gõ-gì-được-gì)
-5. [Ba subagent](#5-ba-subagent)
+5. [Bốn subagent](#5-bốn-subagent)
 6. [Hook: lưới an toàn chạy ngầm](#6-hook-lưới-an-toàn-chạy-ngầm)
 7. [Evidence: bằng chứng test](#7-evidence-bằng-chứng-test)
 8. [Cấu hình và nút bật/tắt](#8-cấu-hình)
@@ -304,21 +304,29 @@ Nằm sau `cook` và `fix`. Các điểm chính:
 
 Lưu ý: muốn hook ship coi là "đủ" thì evidence phải pass, ghi trên **đúng HEAD hiện tại**, và **không dirty**.
 
+**Vòng lặp nhanh:** trong lúc code, Claude dùng `keel affected --run` để chỉ chạy những file test có import (trực tiếp hoặc gián tiếp) module vừa sửa. Cả suite chỉ chạy một lần trước khi review/ship. Chi tiết ở mục 9.2.
+
 ### 4.7. `/keel:verify`: có bằng chứng mới nói "xong" *(tự kích hoạt)*
 
 Trước mỗi câu "đã xong", "đã fix", "test pass", Claude phải chạy lại kiểm chứng **trong phiên này** và trích output quyết định. Nếu chưa kiểm được (thiếu DB, thiếu secret), Claude phải nói thẳng phần nào chưa được kiểm.
 
-### 4.8. `/keel:review`: review hai lăng kính
+### 4.8. `/keel:review`: review hai lăng kính, rồi chứng minh
 
 **Dùng khi:** trước khi ship, hoặc khi review MR của người khác.
 
 **Claude làm:**
 1. Lấy diff của nhánh so với base (hỏi base nếu không rõ: `main`/`develop`…).
-2. Chạy **song song 2 subagent**:
+2. Chạy **song song 2 subagent**, đồng thời chạy `keel mutate` trên các dòng vừa sửa:
    - `spec-reviewer`: mọi mục *Done when* đã làm và có test chưa? Có làm thừa (scope creep) không?
    - `standards-reviewer`: bug logic, edge case, lỗi bị nuốt, test yếu, bảo mật (injection, secret, authz), migration, N+1, quy ước của repo.
-3. Chỉ giữ finding có **kịch bản lỗi cụ thể** (file:dòng, input → kết quả sai), xếp theo mức `blocker` > `major` > `minor`/`nit`. Bỏ những gì linter đã lo.
-4. Đề nghị sửa ngay blocker/major, sửa xong chạy lại test.
+3. **Chứng minh:** mọi finding về *hành vi* được giao cho `bug-prover`. Agent này viết một test fail cho từng finding trong `.keel/proofs/`, rồi chạy `keel proof run`:
+   - **CONFIRMED** (test fail đúng lý do): giữ finding, và proof chính là regression test cho bản sửa;
+   - **NOT REPRODUCED** (test pass): bỏ finding;
+   - **NOT TESTABLE** (race, DB, UI…): chỉ giữ nếu có kịch bản cụ thể, và đánh dấu "unproven".
+4. Báo cáo theo nhóm: bug đã xác nhận → thiếu sót so với spec → **thay đổi chưa được test giữ** (mutant sống sót) → lo ngại chưa chứng minh được. Xếp theo mức `blocker` > `major` > `minor`/`nit`. Bỏ những gì linter đã lo.
+5. Đề nghị sửa ngay: chuyển proof vào `tests/`, sửa code cho proof pass, chạy `keel affected --run`, rồi `/keel:test` cả suite.
+
+Nhờ bước chứng minh, báo cáo review gần như không có báo động giả: thứ gì bị gọi là bug đều đi kèm một test đỏ.
 
 ```
 /keel:review
@@ -411,13 +419,14 @@ Thứ tự tìm: code của repo và **mã nguồn thư viện đúng phiên b�
 
 ---
 
-## 5. Ba subagent
+## 5. Bốn subagent
 
 | Agent | Ai gọi | Quyền | Việc |
 |---|---|---|---|
 | `keel:implementer` | `cook` | đầy đủ | làm **đúng một task** theo TDD, không commit, không sửa plan; báo `DONE / BLOCKED / NEEDS_DECISION` kèm output verify |
 | `keel:spec-reviewer` | `review` | chỉ đọc | đối chiếu diff với plan/issue: Done nào MET/PARTIAL/MISSING, làm thừa gì |
 | `keel:standards-reviewer` | `review` | chỉ đọc | bug, test yếu, bảo mật, dữ liệu, hiệu năng, quy ước repo |
+| `keel:bug-prover` | `review` | chỉ ghi vào `.keel/proofs/` | biến mỗi nghi vấn bug thành **một test fail**; finding chỉ được giữ khi proof fail đúng lý do (mục 9.2) |
 
 Bạn cũng có thể gọi thẳng, ví dụ: "dùng agent keel:standards-reviewer review file clients/ocr.py".
 
@@ -696,6 +705,9 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel init [--dry-run] [--force] [--chain] [--no-prepush]` | thiết lập repo (mục 2.6) |
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
 | `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
+| `keel affected [--base REF] [--run] [--json]` | test bị ảnh hưởng bởi thay đổi; `--run` chỉ chạy chúng (mục 9.2) |
+| `keel mutate [--base REF] [--max N] [--timeout S] [--file F]` | mutation test trên các dòng vừa sửa (mục 9.2) |
+| `keel proof run [--json]` | chạy các proof bug trong `.keel/proofs/` (mục 9.2) |
 
 Ví dụ:
 
@@ -728,6 +740,56 @@ keel bench --compare "python3 /đường/dẫn/hook_khác.py"
 ```
 
 `--tokens` đo thêm số token luôn nạp vào mỗi phiên (cần `claude` CLI).
+
+### 9.2. Vòng lặp nhanh, mutation và proof
+
+**`keel affected`: chỉ chạy test bị ảnh hưởng**
+
+```bash
+keel affected            # liệt kê
+keel affected --run      # chạy chỉ những test đó
+keel affected --base origin/develop --json
+```
+
+- Lấy các file thay đổi so với điểm rẽ nhánh (`merge-base` với `origin/HEAD`, `main`…), cộng thay đổi chưa commit và file mới chưa track.
+- Đọc **đồ thị import Python** của repo (`import a.b`, `from .x import y`, layout `src/`), rồi đi ngược từ file đã sửa tới mọi file test import nó, trực tiếp hay gián tiếp. Một `conftest.py` phụ thuộc vào module đã sửa sẽ kéo theo cả thư mục test của nó. Kết quả phân tích được cache theo mtime trong `.keel/cache/imports.json`.
+- **Chạy cả suite** khi thay đổi chạm vào thứ mọi test đều dùng: `pyproject.toml`, file lock, `requirements*.txt`, `pytest.ini`/`tox.ini`/`setup.cfg`, `conftest.py` ở gốc.
+- Thu hẹp được lệnh `pytest` và `unittest`. Lệnh khác (`npm test`…) thì chạy cả suite.
+- **Không ghi evidence**, vì import động (`importlib`), file dữ liệu hay fixture có thể che mất liên kết. Trước khi ship vẫn phải chạy `/keel:test` với cả suite.
+
+**`keel mutate`: test có thật sự giữ được code mới không?**
+
+```bash
+keel mutate                       # tối đa 25 mutant trên các dòng vừa sửa
+keel mutate --file pkg/age.py --max 10
+```
+
+Với mỗi dòng Python (không phải test) đã sửa, Keel tạo một phiên bản sai nhỏ của code (mutant): `>=`↔`<`, `==`↔`!=`, `and`↔`or`, `not x`→`x`, `+`↔`-`, `*`↔`/`, `True`↔`False`, `n`→`n+1`, `return x`→`return None`. Rồi nó chỉ chạy những test bị ảnh hưởng:
+
+- test fail → mutant **bị bắt** (tốt);
+- test vẫn pass → mutant **sống sót**: test chưa chốt hành vi đó.
+
+Ví dụ thật: với `return age >= 18` và test chỉ thử tuổi 30 và 5, mutant `18 → 19` sống sót, vì không test nào thử đúng tuổi 18. Thêm `assert is_adult(18)` thì nó bị bắt.
+
+An toàn:
+- file gốc được sao lưu trước mỗi mutant và **luôn được khôi phục**, đúng từng byte, kể cả comment;
+- nếu lần chạy trước bị ngắt giữa chừng, bản sao lưu được khôi phục ở lần chạy sau;
+- bytecode đi vào một cache tạm, để mutant không bao giờ bị chạy từ file `.pyc` cũ;
+- file không có test nào phủ, hoặc test đang fail sẵn, thì được báo và bỏ qua.
+
+Có những mutant "tương đương": đổi code mà hành vi không đổi. Mutant loại đó sống sót là bình thường; hãy ghi lý do rồi bỏ qua.
+
+**`keel proof run`: bug phải có test đỏ**
+
+Agent `keel:bug-prover` viết mỗi nghi vấn bug thành một test trong `.keel/proofs/test_proof_*.py`, khẳng định hành vi **đúng**. `keel proof run` chạy từng file:
+
+| Kết quả | Nghĩa |
+|---|---|
+| `✘ BUG XÁC NHẬN` | test fail vì assertion: bug có thật |
+| `○ không tái hiện` | test pass: bỏ finding |
+| `? proof lỗi` | lỗi import, cú pháp hay fixture: proof hỏng chứ không chứng minh được gì, cần sửa proof |
+
+`.keel/proofs/` nằm trong gitignore. Khi sửa bug, chuyển proof vào `tests/` để nó thành regression test.
 
 ---
 
@@ -868,7 +930,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
   plugins/keel/
     .claude-plugin/plugin.json        tên, version
     skills/<tên>/SKILL.md             17 skill
-    agents/*.md                       3 subagent
+    agents/*.md                       4 subagent
     hooks/hooks.json                  đăng ký hook
     hooks/keel_hook.py                pre-bash | audit | session-start
     scripts/guard_rules.py            luật chặn/cảnh báo lệnh Bash
@@ -878,8 +940,10 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/fastpath.py               bộ lọc nhanh không import (hook Bash)
     scripts/init_repo.py              keel init / keel state
     scripts/bench.py                  keel bench
+    scripts/affected.py               keel affected (đồ thị import Python)
+    scripts/mutate.py                 keel mutate
     templates/plan.md                 template plan
-    tests/test_keel.py                68 test
+    tests/test_keel.py                81 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

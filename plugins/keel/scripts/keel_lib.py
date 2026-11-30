@@ -205,7 +205,7 @@ def is_protected(branch: Optional[str], patterns: list[str]) -> bool:
 KEEL_GITIGNORE = (
     "# Written by Keel. Plans, briefs and research are meant to be committed;\n"
     "# evidence and handoff notes are per-machine.\n"
-    "evidence/\nhandoff/\n"
+    "evidence/\nhandoff/\ncache/\nproofs/\n"
 )
 
 
@@ -215,6 +215,11 @@ def ensure_keel_dir(root: Path) -> Path:
     gi = d / ".gitignore"
     if not gi.exists():
         gi.write_text(KEEL_GITIGNORE, encoding="utf-8")
+    else:  # older Keel versions wrote fewer entries
+        text = gi.read_text(encoding="utf-8")
+        missing = [e for e in ("evidence/", "handoff/", "cache/", "proofs/") if e not in text.split()]
+        if missing:
+            gi.write_text(text.rstrip("\n") + "\n" + "\n".join(missing) + "\n", encoding="utf-8")
     return d
 
 

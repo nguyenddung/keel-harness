@@ -15,7 +15,7 @@ Otherwise: unknown cause → debug skill; bigger → plan skill. Say which and w
 1. Make sure you are on a feature branch, not a protected one.
 2. Write (or find) the test that shows the problem. Run it: it must fail.
 3. Make the smallest change that fixes it. Run the test: it must pass.
-4. Run the tests of the touched module, then record evidence with the test skill (`keel evidence record -- <cmd>`).
+4. `keel affected --run` (tests that reach the changed code), then the full suite with evidence via the test skill (`keel evidence record`). For a logic fix, `keel mutate --file <file>` shows whether the new test pins the boundary you fixed.
 5. Report in three lines: what was wrong, what changed (file:line), what proves it.
 
 No test possible (pure config, docs, copy)? Say so and show the check you ran instead.
