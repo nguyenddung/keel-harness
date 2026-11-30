@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/keel-banner.svg" alt="KEEL — harness SDLC cho Claude Code" width="100%"></p>
+
 # Keel
 
 **Harness SDLC cá nhân cho Claude Code**: plan → cook → test → ship. Có hook chặn lệnh thật sự nguy hiểm, gate quy trình ở chế độ cảnh báo, và một audit log JSONL nằm trên máy bạn.

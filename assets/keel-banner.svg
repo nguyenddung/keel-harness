@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t">
+  <title id="t">KEEL — harness SDLC cho Claude Code</title>
+  <defs>
+    <linearGradient id="bgb" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#07080a"/>
+      <stop offset=".35" stop-color="#160a0c"/>
+      <stop offset="1" stop-color="#07080a"/>
+    </linearGradient>
+    <linearGradient id="steelb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f6f8"/>
+      <stop offset=".5" stop-color="#a7b1bc"/>
+      <stop offset="1" stop-color="#4a535d"/>
+    </linearGradient>
+    <linearGradient id="bloodb" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff4a3d" stop-opacity="0"/>
+      <stop offset=".15" stop-color="#ff4a3d"/>
+      <stop offset=".85" stop-color="#c0161e"/>
+      <stop offset="1" stop-color="#c0161e" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glowb" x="-20%" y="-50%" width="140%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1280" height="320" rx="18" fill="url(#bgb)"/>
+  <g opacity=".12" stroke="#ff3b30" stroke-width="2">
+    <path d="M0 300 L1280 40 M0 360 L1280 100 M0 240 L1280 -20"/>
+  </g>
+  <rect x="2" y="2" width="1276" height="316" rx="17" fill="none" stroke="#ff3b30" stroke-opacity=".45" stroke-width="3"/>
+
+  <svg x="40" y="24" width="272" height="272" viewBox="0 0 512 512">
+  
+  <defs>
+    <radialGradient id="Lbg" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#2a0d0f"/>
+      <stop offset=".55" stop-color="#120b0d"/>
+      <stop offset="1" stop-color="#07080a"/>
+    </radialGradient>
+    <linearGradient id="Lsteel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1f4f7"/>
+      <stop offset=".45" stop-color="#9aa5b1"/>
+      <stop offset=".7" stop-color="#5d6773"/>
+      <stop offset="1" stop-color="#2b3138"/>
+    </linearGradient>
+    <linearGradient id="Lblood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4a3d"/>
+      <stop offset="1" stop-color="#a3121a"/>
+    </linearGradient>
+    <filter id="Lglow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="LshieldClip">
+      <path d="M256 18 L470 92 V250 C470 372 380 452 256 494 C132 452 42 372 42 250 V92 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- shield -->
+  <path d="M256 18 L470 92 V250 C470 372 380 452 256 494 C132 452 42 372 42 250 V92 Z" fill="url(#Lbg)"/>
+  <g clip-path="url(#LshieldClip)" opacity=".16" stroke="#ff3b30" stroke-width="2">
+    <path d="M40 140 L470 40 M40 220 L470 120 M40 300 L470 200 M40 380 L470 280 M40 460 L470 360"/>
+  </g>
+  <path d="M256 18 L470 92 V250 C470 372 380 452 256 494 C132 452 42 372 42 250 V92 Z" fill="none"
+        stroke="url(#Lblood)" stroke-width="10" stroke-linejoin="miter"/>
+  <path d="M256 40 L450 106 V250 C450 360 368 432 256 472 C144 432 62 360 62 250 V106 Z" fill="none"
+        stroke="#ff3b30" stroke-opacity=".35" stroke-width="2"/>
+
+  <!-- red glow behind the anchor -->
+  <g filter="url(#Lglow)" opacity=".85">
+    <path d="M150 312 Q256 452 362 312" fill="none" stroke="#ff2a1f" stroke-width="30" stroke-linecap="butt"/>
+    <rect x="243" y="128" width="26" height="250" fill="#ff2a1f"/>
+  </g>
+
+  <!-- anchor (steel) -->
+  <g fill="url(#Lsteel)" stroke="#0b0d10" stroke-width="4" stroke-linejoin="miter">
+    <!-- ring -->
+    <path d="M256 70 a34 34 0 1 1 -0.1 0 Z M256 88 a16 16 0 1 0 0.1 0 Z" fill-rule="evenodd"/>
+    <!-- stock: blade with pointed ends -->
+    <path d="M128 160 L176 146 H336 L384 160 L336 174 H176 Z"/>
+    <!-- shank, tapering to a spike -->
+    <path d="M241 130 H271 L276 392 L256 446 L236 392 Z"/>
+    <!-- arms: thick serrated crescent -->
+    <path d="M128 300
+             Q256 470 384 300
+             L366 290
+             L356 312 L344 300 L334 324 L320 314 L310 338 L294 330 L284 352 L268 344 L256 364
+             L244 344 L228 352 L218 330 L202 338 L192 314 L178 324 L168 300 L156 312 L146 290 Z"/>
+    <!-- flukes: barbed blades -->
+    <path d="M86 262 L170 292 L150 316 L132 300 L112 330 Z"/>
+    <path d="M426 262 L342 292 L362 316 L380 300 L400 330 Z"/>
+  </g>
+  <!-- red eye inside the ring -->
+  <circle cx="256" cy="104" r="15" fill="#ff2a1f" filter="url(#Lglow)"/>
+  <circle cx="256" cy="104" r="7" fill="#ffd0c8"/>
+  <!-- red edge on the arm teeth -->
+  <path d="M146 290 L156 312 L168 300 L178 324 L192 314 L202 338 L218 330 L228 352 L244 344 L256 364 L268 344 L284 352 L294 330 L310 338 L320 314 L334 324 L344 300 L356 312 L366 290"
+        fill="none" stroke="url(#Lblood)" stroke-width="5" stroke-linejoin="miter"/>
+  <!-- glint -->
+  <path d="M250 150 L256 136 L262 150 L276 156 L262 162 L256 176 L250 162 L236 156 Z" fill="#ffffff" opacity=".9"/>
+</svg>
+
+  <!-- KEEL wordmark: straight-edged blades, no font needed -->
+  <g transform="translate(0,6)">
+    <g filter="url(#glowb)" opacity=".55" fill="#ff2a1f">
+      <rect x="352" y="214" width="560" height="10"/>
+    </g>
+    <g fill="url(#steelb)" stroke="#0b0d10" stroke-width="3" stroke-linejoin="miter">
+      <!-- K -->
+      <path d="M352 64 H392 V214 H352 Z"/>
+      <path d="M392 132 L452 64 H500 L420 152 Z"/>
+      <path d="M412 140 L506 214 H456 L392 166 Z"/>
+      <!-- E -->
+      <path d="M528 64 H636 L620 98 H568 V122 H616 L604 154 H568 V180 H640 L656 214 H528 Z"/>
+      <!-- E -->
+      <path d="M678 64 H786 L770 98 H718 V122 H766 L754 154 H718 V180 H790 L806 214 H678 Z"/>
+      <!-- L, foot ends in a blade -->
+      <path d="M828 64 H868 V180 H920 L948 214 H828 Z"/>
+    </g>
+    <!-- slash cut through the wordmark -->
+    <path d="M340 196 L960 132" stroke="#ff3b30" stroke-width="4" opacity=".9"/>
+  </g>
+  <rect x="352" y="244" width="600" height="3" fill="url(#bloodb)"/>
+  <text x="352" y="282" fill="#c9ced4" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="22" letter-spacing="6">HARNESS SDLC · CLAUDE CODE</text>
+  <text x="1236" y="282" text-anchor="end" fill="#ff5a4e" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="18" letter-spacing="3">plan → cook → test → ship</text>
+</svg>
