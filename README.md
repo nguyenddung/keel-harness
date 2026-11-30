@@ -34,10 +34,12 @@ Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
 
 ```bash
 cd ~/code/<repo> && keel init     # một lần cho mỗi repo: lệnh test, nhánh bảo vệ, pre-push hook
-claude
+keel                               # Keel CLI: Claude Code + banner, thanh trạng thái, spinner, style Keel
 > /keel:go thêm retry cho client OCR   # Keel tự chọn đường đi và chạy hết chuỗi
 > /keel:go                             # "bước tiếp theo là gì?"
 ```
+
+Gõ `keel` thay cho `claude` để có giao diện Keel: banner trạng thái repo, thanh trạng thái `⚓ keel │ repo ⎇ nhánh │ ✓ test │ gate │ plan 2/5 │ model │ ctx%`, spinner tiếng Việt, output style `keel`, và profile model (`keel -P sonnet`, `keel -P deepseek`). Tuỳ biến bằng `keel cli init` (xem [mục 2.7](docs/HUONG-DAN.md#27-keel-cli-gõ-keel-thay-cho-claude)).
 
 Ba công cụ cho độ kỹ và tốc độ:
 - `keel affected --run`: chỉ chạy test bị ảnh hưởng (theo đồ thị import Python), thay vì cả suite.
@@ -172,6 +174,9 @@ plugins/keel/
   scripts/bench.py           keel bench
   scripts/affected.py        keel affected (đồ thị import)
   scripts/mutate.py          keel mutate
+  scripts/cli_launch.py      keel (Keel CLI)
+  scripts/statusline.py      thanh trạng thái
+  output-styles/keel.md      output style
   templates/plan.md
   tests/test_keel.py
 ```

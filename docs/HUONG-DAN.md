@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.5.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.6.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -124,6 +124,59 @@ keel init                # ghi .keel/config.json + cài git pre-push hook
 - Cài luôn lệnh ngắn `keel` vào `~/.local/bin`.
 
 Repo chưa `init` thì đầu mỗi phiên Claude sẽ gợi ý bạn chạy nó.
+
+### 2.7. Keel CLI: gõ `keel` thay cho `claude`
+
+```bash
+keel                    # mở Claude Code với giao diện Keel (banner, thanh trạng thái, spinner, output style)
+keel -c                 # tiếp tục phiên trước; mọi tham số khác chuyển thẳng cho claude
+keel -P sonnet          # chọn profile model: default · opus · sonnet · haiku · fable · deepseek
+keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
+```
+
+Khi mở, Keel in một banner:
+
+```
+⚓ KEEL 0.6.0  ·  acc-agent-be  ·  ⎇ feat/ocr-retry  ·  gate warn  ·  evidence ✓
+   Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
+```
+
+Trong phiên, thanh trạng thái ở cuối màn hình luôn hiện:
+
+```
+⚓ keel │ acc-agent-be ⎇ feat/ocr-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34% │ $0.12
+```
+
+- Nhánh bảo vệ hiện màu vàng; evidence hiện ✓ khi đúng commit HEAD, ✗ khi thiếu hoặc fail.
+- Ở nhánh `spike/*`, mục gate hiện `gate khám phá`.
+- `plan` là số task đã tick trong plan đang chạy; `ctx` là phần trăm context đã dùng.
+- Thanh trạng thái chỉ đọc file, không gọi `git`, nên chạy khoảng 40ms.
+
+Spinner nói tiếng Việt ("Đang thả neo", "Đang dò luồng"…), mẹo trong spinner là mẹo dùng Keel. **Output style `keel`** trả lời ngắn gọn bằng tiếng Việt, đưa kết quả và bằng chứng lên trước, mỗi bước một dòng trạng thái. Style này đi kèm plugin; trong `claude` thường cũng chọn được bằng `/output-style keel`.
+
+Mọi thứ trên chỉ áp dụng cho phiên mở bằng `keel` (qua `claude --settings <file tạm>`). `~/.claude/settings.json` của bạn không bị sửa. Gõ `claude` như bình thường thì vẫn là giao diện gốc, kèm hook và skill của Keel.
+
+**Profile dùng API tương thích Anthropic** (ví dụ DeepSeek): Keel đọc API key từ biến môi trường và không bao giờ lưu key.
+
+```bash
+export DEEPSEEK_API_KEY=...          # key của bạn
+export DEEPSEEK_MODEL=...            # tên model theo docs DeepSeek
+keel -P deepseek
+```
+
+**Tuỳ biến:** `keel cli init` ghi `~/.config/keel/cli.json`. Sửa file đó rồi gõ lại `keel`. `keel cli show` in cấu hình đang dùng.
+
+| Khoá | Ý nghĩa |
+|---|---|
+| `banner` · `accent` | bật/tắt banner; màu nhấn (`cyan`, `blue`, `green`, `magenta`, `yellow`, `red`) |
+| `profile` · `profiles` | profile mặc định; mỗi profile có `model`, hoặc `base_url` + `key_env` + `model`/`model_env` (+ `small_model`, `env`) |
+| `statusline.items` | thứ tự các mục: `brand`, `repo`, `evidence`, `gate`, `plan`, `model`, `context`, `cost`, `effort` |
+| `statusline.brand` · `color` · `refresh_seconds` | chữ thương hiệu, bật/tắt màu, tự làm mới sau N giây |
+| `spinner_verbs` · `spinner_tips` | câu chữ trong spinner và mẹo |
+| `output_style` | `keel`, hoặc `null` để giữ style của bạn |
+| `append_system_prompt` · `claude_args` | thêm chỉ dẫn hệ thống; tham số luôn truyền cho claude |
+
+Lưu ý: lần đầu mở `keel` trong một thư mục mới, Claude Code vẫn hỏi bạn có tin cậy thư mục đó không. Đó là hộp thoại của Claude Code, bạn tự trả lời.
 
 ---
 
@@ -704,6 +757,8 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel install-cli` | cài lệnh `keel` vào `~/.local/bin` |
 | `keel init [--dry-run] [--force] [--chain] [--no-prepush]` | thiết lập repo (mục 2.6) |
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
+| `keel [-P PROFILE] [--dry-run] [tham số claude…]` | mở Keel CLI (mục 2.7) |
+| `keel cli init` · `keel cli show` | tuỳ biến giao diện Keel CLI (mục 2.7) |
 | `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
 | `keel affected [--base REF] [--run] [--json]` | test bị ảnh hưởng bởi thay đổi; `--run` chỉ chạy chúng (mục 9.2) |
 | `keel mutate [--base REF] [--max N] [--timeout S] [--file F]` | mutation test trên các dòng vừa sửa (mục 9.2) |
@@ -942,8 +997,11 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/bench.py                  keel bench
     scripts/affected.py               keel affected (đồ thị import Python)
     scripts/mutate.py                 keel mutate
+    scripts/cli_launch.py             keel (Keel CLI): banner, profile, settings phiên
+    scripts/statusline.py             thanh trạng thái
+  output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                81 test
+    tests/test_keel.py                90 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

@@ -23,6 +23,8 @@
   keel.py affected [--base REF] [--run] tests the change can affect; --run runs only them
   keel.py mutate [--max N] [--file F]  mutation test the changed lines
   keel.py proof run                     run the bug proofs in .keel/proofs
+  keel [-P PROFILE] [claude args…]     start the Keel CLI (Claude Code + Keel look); e.g. keel -c
+  keel.py cli init | show               customise it: ~/.config/keel/cli.json
   keel.py bench [-n N] [--compare CMD] [--tokens]
                                         measure hook latency and token cost
 """
@@ -495,6 +497,11 @@ def init_cmd(args) -> int:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    # `keel`, `keel -P deepseek`, `keel -c`, `keel launch …` start the Keel CLI (Claude Code).
+    if not argv or argv[0] == "launch" or (argv[0].startswith("-") and argv[0] not in ("-h", "--help")):
+        import cli_launch
+        return cli_launch.launch(argv[1:] if argv and argv[0] == "launch" else argv)
     p = argparse.ArgumentParser(prog="keel", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="group", required=True)
@@ -549,6 +556,11 @@ def main(argv=None) -> int:
     a.add_argument("action", choices=["run"])
     a.add_argument("--json", action="store_true")
     a.set_defaults(fn=proof_cmd)
+    a = sub.add_parser("cli", help="customise the Keel CLI look (status line, spinner, profiles)")
+    a.add_argument("action", choices=["init", "show"])
+    a.add_argument("--force", action="store_true")
+    a.set_defaults(fn=lambda a: __import__("cli_launch").cli_init(a.force) if a.action == "init"
+                   else __import__("cli_launch").cli_show())
     a = sub.add_parser("bench", help="measure hook latency and always-on token cost")
     a.add_argument("-n", type=int, default=30)
     a.add_argument("--compare", help="another hook command to time with the same payloads")

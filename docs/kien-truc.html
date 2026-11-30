@@ -96,7 +96,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <div class="wrap">
 
 <header class="hero">
-  <div class="eyebrow">Keel 0.5.0 · harness SDLC cho Claude Code</div>
+  <div class="eyebrow">Keel 0.6.0 · harness SDLC cho Claude Code</div>
   <h1>Kiến trúc Keel</h1>
   <p class="lede">Toàn bộ cấu trúc của harness: các lớp, luồng xử lý một lệnh, evidence và cổng ship, vòng lặp test nhanh, cấu hình, dữ liệu trên đĩa, hiệu năng, khả năng dùng với model khác, danh mục skill và những gì cần bật.</p>
   <div class="stats">
@@ -105,12 +105,13 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
     <div class="stat"><b>7 + 1</b><span>sự kiện hook + git pre-push</span></div>
     <div class="stat"><b>~6 ms</b><span>chi phí Keel cho đa số lệnh Bash</span></div>
     <div class="stat"><b>~2.4k</b><span>token luôn nạp mỗi phiên</span></div>
-    <div class="stat"><b>81</b><span>test · chỉ thư viện chuẩn Python</span></div>
+    <div class="stat"><b>90</b><span>test · chỉ thư viện chuẩn Python</span></div>
   </div>
   <nav class="toc" aria-label="Mục lục">
     <ol>
       <li><a href="#lop">Bốn lớp của Keel</a></li>
       <li><a href="#phanphoi">Phân phối và cài đặt</a></li>
+      <li><a href="#keelcli">Giao diện Keel CLI</a></li>
       <li><a href="#bash">Luồng một lệnh Bash</a></li>
       <li><a href="#go">Quy trình /keel:go</a></li>
       <li><a href="#evidence">Evidence và cổng ship</a></li>
@@ -205,6 +206,26 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
    │  └─ bench.py        keel bench
    ├─ templates/plan.md
    └─ tests/test_keel.py                81 test</code></pre>
+
+<h2 id="keelcli"><span class="n">2b</span>Giao diện Keel CLI</h2>
+<p class="sub">Gõ <code>keel</code> thay cho <code>claude</code>: vẫn là Claude Code đầy đủ, nhưng khoác giao diện Keel. Chỉ áp dụng cho phiên đó, qua <code>claude --settings &lt;file tạm&gt;</code>.</p>
+<pre><code>$ keel                       # hoặc keel -P sonnet · keel -P deepseek · keel -c
+⚓ KEEL 0.6.0  ·  acc-agent-be  ·  ⎇ feat/ocr-retry  ·  gate warn  ·  evidence ✓
+   Claude (theo cài đặt của bạn)  ·  /keel:go &lt;việc&gt;  ·  /keel:toggle  ·  keel cli init để tuỳ biến
+
+&gt; /keel:go thêm retry cho client OCR
+✻ Đang thả neo…
+────────────────────────────────────────────────────────────────────────
+⚓ keel │ acc-agent-be ⎇ feat/ocr-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34%</code></pre>
+<div class="tbl"><table>
+<tr><th>Phần</th><th>Cơ chế Claude Code</th><th>Tuỳ biến trong <code>~/.config/keel/cli.json</code></th></tr>
+<tr><td>Banner khi mở</td><td>launcher in trước khi <code>exec claude</code></td><td><code>banner</code>, <code>accent</code></td></tr>
+<tr><td>Thanh trạng thái</td><td><code>statusLine</code> → <code>scripts/statusline.py</code> (~40 ms, không gọi git)</td><td><code>statusline.items</code>, <code>brand</code>, <code>color</code>, <code>refresh_seconds</code></td></tr>
+<tr><td>Spinner và mẹo</td><td><code>spinnerVerbs</code>, <code>spinnerTipsOverride</code></td><td><code>spinner_verbs</code>, <code>spinner_tips</code></td></tr>
+<tr><td>Cách trả lời</td><td>output style <code>keel</code> đi kèm plugin (<code>output-styles/keel.md</code>)</td><td><code>output_style</code> (<code>null</code> = giữ style của bạn)</td></tr>
+<tr><td>Model</td><td><code>--model</code>, hoặc <code>ANTHROPIC_BASE_URL</code> + token cho API tương thích Anthropic</td><td><code>profiles</code>; key đọc từ biến môi trường, không lưu</td></tr>
+<tr><td>Thêm tham số</td><td>tham số lạ chuyển thẳng cho <code>claude</code></td><td><code>claude_args</code>, <code>append_system_prompt</code></td></tr>
+</table></div>
 
 <!-- 3 -->
 <h2 id="bash"><span class="n">3</span>Luồng một lệnh Bash</h2>
@@ -517,10 +538,11 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
   <li>Gate kiểm "có bằng chứng hay không", không chống được gian lận cố ý (ví dụ ghi evidence bằng lệnh <code>true</code>). Evidence nằm trên máy và chưa có bước kiểm trên CI.</li>
   <li><code>affected</code> không thấy import động (<code>importlib</code>) hay phụ thuộc vào file dữ liệu. Vì thế cả suite vẫn bắt buộc trước khi ship.</li>
   <li><code>affected</code>, <code>mutate</code> và <code>proof</code> đã được kiểm với unittest. Đường chạy pytest thật chưa được kiểm trên máy này vì máy chưa có pytest.</li>
+  <li>Profile DeepSeek mới được kiểm ở mức lệnh và biến môi trường (<code>--dry-run</code>), chưa gọi API thật vì chưa có key.</li>
   <li>Có mutant tương đương (đổi code mà không đổi hành vi). Mutant loại đó sống sót là bình thường.</li>
 </ul>
 
-<footer>Keel 0.5.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
+<footer>Keel 0.6.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
 </div>
 <script>
 (function () {

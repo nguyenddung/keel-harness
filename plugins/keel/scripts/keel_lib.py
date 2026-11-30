@@ -112,6 +112,54 @@ def _git_dir(root: Path) -> Path | None:
     return None
 
 
+def head_sha_fast(root: Path) -> str | None:
+    """HEAD commit read from .git files (no git process): loose ref, then packed-refs."""
+    gdir = _git_dir(root)
+    if not gdir:
+        return None
+    try:
+        head = (gdir / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not head.startswith("ref: "):
+        return head or None
+    ref = head[5:]
+    common = gdir
+    try:  # worktrees keep refs in the main repository's git dir
+        c = (gdir / "commondir").read_text(encoding="utf-8").strip()
+        common = (gdir / c).resolve()
+    except OSError:
+        pass
+    for base in (gdir, common):
+        try:
+            return (base / ref).read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+    try:
+        for line in (common / "packed-refs").read_text(encoding="utf-8").splitlines():
+            if line.endswith(" " + ref):
+                return line.split(" ", 1)[0]
+    except OSError:
+        pass
+    return None
+
+
+def plan_progress(root: Path) -> tuple[str, int, int] | None:
+    """(plan dir, tasks done, tasks total) of the open plan, in-progress first."""
+    plans = active_plans(root)
+    if not plans:
+        return None
+    plans.sort(key=lambda p: (p[1] != "in-progress", p[0]))
+    name = plans[0][0]
+    try:
+        text = (plans_dir(root) / name / "plan.md").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    done = sum(1 for ln in text.splitlines() if ln.strip().lower().startswith("- [x]"))
+    todo = sum(1 for ln in text.splitlines() if ln.strip().startswith("- [ ]"))
+    return name, done, done + todo
+
+
 def current_branch(cwd: Path | str) -> str | None:
     root = repo_root(cwd)
     gdir = _git_dir(root) if root else None

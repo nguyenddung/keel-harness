@@ -607,6 +607,111 @@ class PhaseTwoTest(RepoTestCase):
         self.assertIn("proofs/", text)
 
 
+class KeelCliUiTest(RepoTestCase):
+    """The `keel` launcher (Claude Code dressed as Keel) and its status line."""
+
+    def statusline(self, payload):
+        proc = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "statusline.py")],
+                              input=json.dumps(payload), capture_output=True, text=True,
+                              env={**self.env, "NO_COLOR": "1"})
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_statusline_items(self):
+        plan = self.root / ".keel" / "plans" / "261130-x" / "plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# X\n\nStatus: in-progress\n\n- [x] T1\n- [ ] T2\n- [ ] T3\n")
+        line = self.statusline({"workspace": {"current_dir": str(self.root)},
+                                "model": {"display_name": "Opus 5.5"},
+                                "context_window": {"used_percentage": 41.6}, "cost": {"total_cost_usd": 0.5}})
+        self.assertEqual("⚓ keel │ repo ⎇ feat/x │ ✗ chưa test │ gate warn │ plan 1/3 │ Opus 5.5 │ ctx 42% │ $0.50", line)
+        self.cli("evidence", "record", "--", "true")
+        line = self.statusline({"workspace": {"current_dir": str(self.root)}})
+        self.assertIn("✓ test ", line)
+        self.git("switch", "-q", "-c", "spike/y")
+        self.assertIn("gate khám phá", self.statusline({"cwd": str(self.root)}))
+
+    def test_statusline_outside_repo_and_bad_input(self):
+        self.assertEqual("⚓ keel", self.statusline({"cwd": self.tmp.name}))
+        proc = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "statusline.py")], input="{bad",
+                              capture_output=True, text=True, env=self.env)
+        self.assertEqual("⚓ keel", proc.stdout.strip())
+
+    def test_statusline_items_configurable(self):
+        cfg_dir = Path(self.tmp.name) / "cfg" / "keel"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "cli.json").write_text(json.dumps({"statusline": {"items": ["model", "brand"],
+                                                                     "brand": "KEEL"}}))
+        self.assertEqual("Haiku │ KEEL", self.statusline({"cwd": str(self.root), "model": {"display_name": "Haiku"}}))
+
+    def test_head_sha_fast_matches_git(self):
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(sha, kl.head_sha_fast(self.root))
+        self.git("pack-refs", "--all")
+        self.assertEqual(sha, kl.head_sha_fast(self.root))
+        wt = Path(self.tmp.name) / "wt2"
+        self.git("worktree", "add", "-q", "-b", "feat/wt2", str(wt))
+        self.assertEqual(sha, kl.head_sha_fast(wt))
+
+    def launch(self, *args, env=None):
+        proc = subprocess.run([sys.executable, str(CLI), *args, "--dry-run"], cwd=self.root,
+                              capture_output=True, text=True, env={**self.env, **(env or {})})
+        return proc
+
+    def test_bare_keel_launches_with_session_settings(self):
+        proc = self.launch("-c", "--permission-mode", "plan")
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        d = json.loads(proc.stdout)
+        self.assertEqual(["claude", "--settings"], d["command"][:2])
+        self.assertEqual(["-c", "--permission-mode", "plan"], d["command"][3:])
+        self.assertIn("statusline.py", d["settings"]["statusLine"]["command"])
+        self.assertEqual("replace", d["settings"]["spinnerVerbs"]["mode"])
+        self.assertEqual("keel", d["settings"]["outputStyle"])
+        self.assertTrue(Path(d["command"][2]).exists())
+
+    def test_profiles(self):
+        d = json.loads(self.launch("-P", "sonnet").stdout)
+        self.assertEqual(["--model", "sonnet"], d["command"][3:5])
+        missing = self.launch("-P", "deepseek")
+        self.assertNotEqual(0, missing.returncode)
+        self.assertIn("DEEPSEEK_API_KEY", missing.stderr)
+        no_model = self.launch("-P", "deepseek", env={"DEEPSEEK_API_KEY": "k"})
+        self.assertIn("chưa có tên model", no_model.stderr)
+        ok = json.loads(self.launch("--profile=deepseek", env={"DEEPSEEK_API_KEY": "secret-k",
+                                                               "DEEPSEEK_MODEL": "ds-x"}).stdout)
+        self.assertEqual("https://api.deepseek.com/anthropic", ok["env"]["ANTHROPIC_BASE_URL"])
+        self.assertEqual("***", ok["env"]["ANTHROPIC_AUTH_TOKEN"])   # never printed
+        self.assertNotIn("secret-k", json.dumps(ok))
+        self.assertNotIn("--model", ok["command"])
+        self.assertNotEqual(0, self.launch("-P", "nope").returncode)
+
+    def test_cli_config_overrides_and_init(self):
+        self.assertEqual(0, self.cli("cli", "init").returncode)
+        path = Path(self.tmp.name) / "cfg" / "keel" / "cli.json"
+        data = json.loads(path.read_text())
+        self.assertIn("_note", data)
+        data["profile"] = "haiku"
+        data["spinner_verbs"] = ["Đang chèo"]
+        data["output_style"] = None
+        data["claude_args"] = ["--verbose"]
+        path.write_text(json.dumps(data))
+        d = json.loads(self.launch().stdout)
+        self.assertEqual("haiku", d["profile"])
+        self.assertEqual(["Đang chèo"], d["settings"]["spinnerVerbs"]["verbs"])
+        self.assertNotIn("outputStyle", d["settings"])
+        self.assertIn("--verbose", d["command"])
+        self.assertNotEqual(0, self.cli("cli", "init").returncode)      # no overwrite without --force
+
+    def test_subcommands_and_help_still_work(self):
+        self.assertIn("affected", self.cli("-h").stdout)
+        self.assertEqual(0, self.cli("status").returncode)
+
+    def test_output_style_ships_with_plugin(self):
+        text = (PLUGIN / "output-styles" / "keel.md").read_text()
+        self.assertIn("name: keel", text)
+        self.assertIn("keep-coding-instructions: true", text)
+
+
 class CliTest(RepoTestCase):
     def test_plan_lifecycle(self):
         out = self.cli("plan", "new", "Add Retry Logic", "--title", "Add retry")
