@@ -120,6 +120,7 @@ class RepoTestCase(unittest.TestCase):
         self.root.mkdir()
         self.state = Path(self.tmp.name) / "state"
         self.env = {**os.environ, "KEEL_STATE_DIR": str(self.state),
+                    "HOME": str(Path(self.tmp.name) / "home"),  # never touch the real ~/.local/bin
                     "XDG_CONFIG_HOME": str(Path(self.tmp.name) / "cfg"),
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
