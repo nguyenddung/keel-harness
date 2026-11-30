@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.6.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.7.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -501,6 +501,11 @@ Bạn cũng có thể gọi thẳng, ví dụ: "dùng agent keel:standards-revie
 | `git branch -D main` | xoá nhánh bảo vệ |
 | `dd of=/dev/sda`, `mkfs.*`, `> /dev/sda` | ghi đè ổ đĩa |
 | `:(){ :\|:& };:` | fork bomb |
+| `bash -c 'rm -rf ~'`, `eval '…'`, `echo $(rm -rf ~)`, `` `…` ``, `xargs rm -rf /` | lệnh nguy hiểm giấu một tầng bên trong (0.7.0: Keel đọc vào trong, tối đa 3 tầng) |
+| `find / -delete`, `find ~ -exec rm -rf {} +` | xoá hàng loạt từ thư mục gốc/home/hệ thống |
+| `git commit` / `git push` mà diff **thêm** một secret (private key, AWS `AKIA…`, `ghp_…`, `glpat-…`, `xox…`, `sk-ant-…`, `sk-proj-…`, `AIza…`, `sk_live_…`) | lộ secret là lỗi không rút lại được sau khi push. Chỉ báo `file:dòng` và loại secret, không in giá trị. Dòng có `keel:allow-secret` hoặc giá trị chứa `EXAMPLE` được bỏ qua |
+| `KEEL_GATE_MODE=off git push`, `export KEEL_GATE_MODE=warn` | Claude tự nới gate qua biến môi trường (giữ cả khi guard tắt) |
+| `echo … > .keel/evidence/latest.json`, `cp/mv/tee/sed -i/rm` vào `.keel/evidence`, `python -c` ghi vào đó | làm giả evidence. Chỉ `keel evidence record` được ghi (giữ cả khi guard tắt) |
 
 Khi bị chặn, Claude nhận lý do bằng tiếng Việt và phải tìm cách khác.
 
@@ -514,6 +519,7 @@ Khi bị chặn, Claude nhận lý do bằng tiếng Việt và phải tìm các
 | `curl … \| sh` | tải rồi chạy script từ mạng |
 | `git commit --no-verify` | bỏ qua pre-commit hook |
 | `git push --force origin feat/x` | nên dùng `--force-with-lease` |
+| `git add .env`, `git add prod.pem`, `id_rsa`, `credentials.json` | file nhạy cảm sắp vào git (`.env.example` thì không nhắc) |
 
 **Gate quy trình** (theo `gate_mode`):
 
@@ -537,6 +543,29 @@ Cảnh báo hiện cho bạn dưới dạng `[keel] …` và cũng được đư
 
 Nhờ vậy Claude **biết ngay bối cảnh** mà không cần bạn kể.
 
+Từ 0.7.0, nếu có plan đang mở, Claude còn được biết **task kế tiếp** (`next: T3 — …`, `2/5 done`). Sau khi context bị **compact** hoặc phiên được **resume**, Claude được nhắc đọc lại plan và `git status` trước khi làm tiếp, để không làm lại task đã tick.
+
+### 6.2b. `pre-edit`: trước khi Claude sửa file (Edit/Write)
+
+| File | Quyết định | Vì sao |
+|---|---|---|
+| `.keel/evidence/*` | **chặn** | evidence chỉ được ghi bởi `keel evidence record` |
+| `.keel/config.json`, `~/.config/keel/config.json` | hỏi bạn | có thể tắt sự giám sát của Keel |
+| `.claude/settings.json`, `.claude/settings.local.json` (repo hoặc `~`) | hỏi bạn | Claude có thể tự nới quyền hoặc gỡ hook |
+| bất cứ gì trong `.git/` (vd. `.git/hooks/pre-push`) | hỏi bạn | hook git chạy với mọi lệnh git của bạn |
+| `~/.ssh/*`, `~/.bashrc`, `~/.zshrc`, `~/.profile`… | hỏi bạn | ảnh hưởng ngoài repo |
+
+### 6.2c. `stop`: verify-on-stop (0.7.0)
+
+Lỗi hay gặp nhất của agent là sửa code xong rồi nói "xong" mà **không chạy test**. Keel theo dõi trong phiên (file `~/.local/state/keel/sessions/<phiên>.jsonl`, chỉ ghi đường dẫn tương đối của file code và thời điểm):
+
+- mỗi lần Claude sửa **file code trong repo** (`.py`, `.ts`, `.go`…, không tính `docs/`, `.keel/`, `.md`, file ngoài repo);
+- mỗi lần Claude **chạy test** (`pytest`, `unittest`, `npm test`, `go test`, `cargo test`, `make test`, `keel affected --run`, `keel evidence record`… hoặc đúng `test_command`).
+
+Khi Claude kết thúc một lượt mà còn file code được sửa **sau lần chạy test cuối**, hook `Stop` trả về `decision: block` **một lần** kèm danh sách file. Claude phải chạy test và báo kết quả, hoặc nói một dòng vì sao không cần (vd. "chỉ đổi comment", "chưa xong, còn T3"). Hook cũng soi diff chưa commit của các file đó để tìm **dấu hiệu làm yếu test**: thêm `@pytest.mark.skip`/`xfail`, `it.skip`, `.only`, `t.Skip`, `#[ignore]`, `assert True`, hoặc xoá một hàm `test_…`. Dấu hiệu này được báo kể cả khi test đã chạy xanh.
+
+Không bao giờ lặp vô hạn: lần dừng thứ hai trong cùng lượt (`stop_hook_active`) luôn được cho qua, và một lần nhắc đã bao luôn các sửa đổi trước đó. Tắt trên nhánh khám phá (`spike/*`…) và khi gate là `off`. Công tắc: `verify` (Claude không được tự tắt).
+
 ### 6.3. `audit`: ghi log (chạy nền, không làm chậm)
 
 Sau mỗi tool, mỗi prompt, mỗi subagent kết thúc và cuối phiên, hook ghi một dòng JSON. Chi tiết ở [mục 10](#10-audit-log).
@@ -544,7 +573,7 @@ Sau mỗi tool, mỗi prompt, mỗi subagent kết thúc và cuối phiên, hook
 ### 6.4. Nguyên tắc an toàn của chính hook
 
 - **Fail-open:** nếu hook lỗi (bug, payload lạ), nó in một dòng `keel: … error (ignored)` rồi cho phiên chạy tiếp. Keel không bao giờ khoá phiên của bạn vì lỗi của chính nó.
-- Bộ phân tích lệnh là **best-effort**: tách theo `;`, `&&`, `||`, `|`, xuống dòng, và đọc từng đoạn bằng `shlex`; chữ trong dấu nháy không bị tính là lệnh (`echo "rm -rf /"` không bị chặn). Nó **không** đọc bên trong `$(…)`, `eval` hay script được gọi. Đây là lưới an toàn, không phải sandbox, nên vẫn giữ các rule permission (`ask`/`deny`) trong `settings.json`.
+- Bộ phân tích lệnh là **best-effort**: tách theo `;`, `&&`, `||`, `|`, xuống dòng, và đọc từng đoạn bằng `shlex`; chữ trong dấu nháy không bị tính là lệnh (`echo "rm -rf /"` không bị chặn). Từ 0.7.0 nó đọc vào trong `bash|sh|zsh -c '…'`, `eval`, `$(…)`, backtick, `xargs <lệnh>` và `find … -exec <lệnh>` (tối đa 3 tầng). Nó **không** đọc script được gọi hay chương trình `python -c`, và không biết `xargs` nhận gì từ stdin. Đây là lưới an toàn, không phải sandbox, nên vẫn giữ các rule permission (`ask`/`deny`) trong `settings.json`.
 
 ### 6.5. Git pre-push hook: chặn cả lệnh push bạn tự gõ
 
@@ -611,7 +640,11 @@ Ví dụ khi bị chặn:
 1. có `latest.json`;
 2. `exit_code == 0`;
 3. `head` trùng với HEAD hiện tại;
-4. lúc ghi, tree không dirty (bỏ qua file chưa track và `.keel/`).
+4. lúc ghi, tree không dirty (bỏ qua file chưa track và `.keel/`);
+5. *(0.7.0)* nếu repo có `test_command` thì evidence phải chạy **đúng lệnh đó** (so sau khi gộp khoảng trắng). Chạy `keel evidence record -- true` hay một lệnh hẹp hơn không qua được gate;
+6. *(0.7.0)* số test đã chạy (đọc từ dòng tổng kết của pytest, unittest, jest/vitest, cargo) không bằng 0. Không đọc được số thì bỏ qua điều kiện này.
+
+Bản ghi có thêm `tests` (số test) và `config_command`. Claude không thể tự viết `latest.json`: cả `pre-bash` lẫn `pre-edit` đều chặn.
 
 **Vì sao evidence hết hạn:** bạn commit thêm thì HEAD đổi và evidence cũ không còn đúng. Hook sẽ báo `evidence is for commit X, HEAD is Y`. Chạy lại `/keel:test`.
 
@@ -640,7 +673,8 @@ Ví dụ khi bị chặn:
 | `audit.enabled` | `true` | tắt audit log |
 | `audit.log_commands` | `false` | `true` thì ghi cả lệnh Bash (cắt ở 300 ký tự). Cẩn thận: lệnh có thể chứa secret. |
 | `language` | `"vi"` | `vi` thì Claude trả lời tiếng Việt |
-| `test_command` | `null` | lệnh test mặc định cho `keel evidence record` khi không truyền lệnh |
+| `test_command` | `null` | lệnh test mặc định cho `keel evidence record` khi không truyền lệnh. Khi đã đặt, evidence chỉ được tính nếu chạy đúng lệnh này |
+| `verify_on_stop` | `true` | hook `Stop` nhắc Claude chạy test khi kết thúc lượt trên code chưa test (mục 6.2c) |
 
 ### 8.3. Ví dụ cho `acc-agent-be`
 
@@ -665,7 +699,7 @@ Trong phiên này, push hoặc mở MR mà thiếu evidence sẽ bị chặn th�
 
 ### 8.5. Nút bật/tắt
 
-Keel có 5 công tắc. Thay đổi có hiệu lực ngay ở lệnh tiếp theo, vì hook đọc lại config mỗi lần chạy (riêng `context` áp dụng từ phiên sau).
+Keel có 6 công tắc. Thay đổi có hiệu lực ngay ở lệnh tiếp theo, vì hook đọc lại config mỗi lần chạy (riêng `context` áp dụng từ phiên sau).
 
 | Công tắc | Bật | Tắt |
 |---|---|---|
@@ -674,6 +708,7 @@ Keel có 5 công tắc. Thay đổi có hiệu lực ngay ở lệnh tiếp theo
 | `gate` | `warn` (mặc định) hoặc `block` | `off`: không gate quy trình |
 | `audit` | ghi audit log | không ghi |
 | `context` | trạng thái đầu phiên | không đưa trạng thái vào context |
+| `verify` | nhắc chạy test trước khi dừng (hook `Stop`) | không nhắc |
 
 **Xem trạng thái:**
 

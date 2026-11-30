@@ -28,6 +28,9 @@ DEFAULT_CONFIG: "dict" = {
     "audit": {"enabled": True, "log_commands": False},
     "language": "vi",
     "test_command": None,
+    # Stop hook: when Claude ends a turn after editing code it has not tested since,
+    # remind it once (it then runs the tests or says why not). Off on exploration branches.
+    "verify_on_stop": True,
 }
 
 KEEL_DIR = ".keel"
@@ -160,6 +163,30 @@ def plan_progress(root: Path) -> tuple[str, int, int] | None:
     return name, done, done + todo
 
 
+def next_task(root: Path) -> tuple[str, int, int, str | None] | None:
+    """(plan dir, done, total, title of the first task with an unticked box) of the open plan."""
+    prog = plan_progress(root)
+    if not prog:
+        return None
+    name, done, total = prog
+    title, heading = None, None
+    try:
+        text = (plans_dir(root) / name / "plan.md").read_text(encoding="utf-8")
+    except OSError:
+        return name, done, total, None
+    section = None
+    for ln in text.splitlines():
+        s = ln.strip()
+        if s.startswith("## "):
+            section = s[3:].strip().lower()
+        elif s.startswith("### "):
+            heading = s[4:].strip()
+        elif s.startswith("- [ ]") and section == "tasks":
+            title = heading or s[5:].strip()
+            break
+    return name, done, total, title
+
+
 def current_branch(cwd: Path | str) -> str | None:
     root = repo_root(cwd)
     gdir = _git_dir(root) if root else None
@@ -281,6 +308,25 @@ def latest_evidence(root: Path) -> Optional[dict]:
     return _read_json(evidence_dir(root) / "latest.json")
 
 
+def _same_command(a: Optional[str], b: Optional[str]) -> bool:
+    return " ".join(str(a or "").split()) == " ".join(str(b or "").split())
+
+
+def evidence_problem(rec: dict, cfg: Optional[dict]) -> Optional[str]:
+    """Why a passing record still does not count, or None.
+
+    It must come from the configured test command (a narrower or different command,
+    e.g. `true`, proves nothing) and must have run at least one test.
+    """
+    configured = (cfg or {}).get("test_command")
+    if configured and not _same_command(rec.get("command"), configured):
+        return (f"evidence ran `{rec.get('command')}`, not the configured test_command "
+                f"`{configured}` (run: keel evidence record)")
+    if rec.get("tests") == 0:
+        return "no tests ran in the recorded run"
+    return None
+
+
 def evidence_for_sha(root: Path, sha: str) -> Optional[dict]:
     """The most recent passing, clean evidence record for a commit, or None."""
     records = []
@@ -296,8 +342,10 @@ def evidence_for_sha(root: Path, sha: str) -> Optional[dict]:
     latest = latest_evidence(root)
     if latest:
         records.append(latest)
+    cfg = load_config(root)
     for rec in reversed(records):
-        if rec.get("head") == sha and rec.get("exit_code") == 0 and not rec.get("dirty"):
+        if rec.get("head") == sha and rec.get("exit_code") == 0 and not rec.get("dirty") \
+                and evidence_problem(rec, cfg) is None:
             return rec
     return None
 
@@ -317,6 +365,9 @@ def evidence_verdict(root: Path) -> tuple[bool, str]:
         )
     if ev.get("dirty"):
         return False, "evidence was recorded with uncommitted changes"
+    problem = evidence_problem(ev, load_config(root))
+    if problem:
+        return False, problem
     return True, f"tests passed on {sha[:8] if sha else 'HEAD'} ({ev.get('command')})"
 
 

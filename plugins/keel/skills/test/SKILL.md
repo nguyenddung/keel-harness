@@ -22,6 +22,9 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 - **Before review/ship:** the full suite through `keel evidence record` (step 3). Only this counts for the ship gate.
 - **Are the new tests strong enough?** `keel mutate` makes small wrong versions of the changed lines (`>=`→`>`, `and`→`or`, `n`→`n+1`, `return x`→`return None`…) and reports which ones the tests do not catch. Run it once per feature before review; add tests for real survivors.
 
+## What counts as evidence
+The ship gate and the pre-push hook accept a record only if it is passing, clean, for HEAD, ran the **configured** `test_command` exactly (when one is set — `keel evidence record` with no command uses it) and ran at least one test. Never write `.keel/evidence/` by hand; Keel refuses it.
+
 ## Status
 `keel evidence status` says whether evidence covers HEAD. Re-record after every new commit.
 

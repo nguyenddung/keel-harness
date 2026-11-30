@@ -17,6 +17,9 @@ description: Evidence before claims. Use before saying anything is done, fixed, 
 - Not verified: say so plainly and why ("not run: needs the staging DB"), and what the user should run.
 - Never: "should work", "probably fixed", "tests pass" without output, or summarising a failure as a success.
 
+## Keel's Stop hook
+If you end a turn after editing code you have not tested since, Keel stops you once with the list of files (and any test that was skipped, xfail-ed, `.only`-ed or deleted). Run the tests that cover them and report, or say in one line why no run is needed. Do not argue with the reminder or skip tests to quiet it.
+
 ## Subagent results
 Treat a subagent's "done" as a claim. Check its diff and re-run its verification before you report it.
 

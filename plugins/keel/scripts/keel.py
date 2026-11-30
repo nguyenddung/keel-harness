@@ -10,7 +10,7 @@
   keel.py doctor                        check the environment and config
   keel.py status                        show every switch and where its value comes from
   keel.py toggle <part> [on|off] [--repo]
-                                        part: all | guard | gate | audit | context
+                                        part: all | guard | gate | audit | context | verify
                                         no on/off = flip; --repo = only this repo
   keel.py gate <warn|block|off> [--repo]
   keel.py install-cli                   put a `keel` command in ~/.local/bin
@@ -43,6 +43,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import keel_lib as kl  # noqa: E402
@@ -114,13 +115,34 @@ def plan_status(args) -> int:
 
 # ── evidence ────────────────────────────────────────────────────────────────
 
+TEST_COUNT_PATTERNS = (
+    # (regex, how to combine several matches)
+    (re.compile(r"^Ran (\d+) tests? in ", re.M), sum),                        # unittest
+    (re.compile(r"^Tests:\s.*?(\d+) total", re.M), sum),                      # jest / vitest
+    (re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed", re.M), sum),  # cargo
+    (re.compile(r"(?:^|[ =])(\d+) (?:passed|failed|errors?)\b", re.M), sum),   # pytest
+)
+
+
+def count_tests(output: str) -> Optional[int]:
+    """Tests the run executed, read from the runner's summary; None when unknown."""
+    for rx, combine in TEST_COUNT_PATTERNS:
+        found = rx.findall(output)
+        if found:
+            nums = [int(x) for m in found for x in (m if isinstance(m, tuple) else (m,))]
+            return combine(nums)
+    if re.search(r"\bno tests ran\b|collected 0 items", output):
+        return 0
+    return None
+
+
 def evidence_record(args) -> int:
     root = _root()
     cmd = args.cmd
+    cfg = kl.load_config(root)
     if cmd and cmd[0] == "--":
         cmd = cmd[1:]
     if not cmd:
-        cfg = kl.load_config(root)
         if not cfg.get("test_command"):
             sys.exit("keel: give the test command after --, or set test_command in .keel/config.json")
         shell_cmd = cfg["test_command"]
@@ -144,6 +166,8 @@ def evidence_record(args) -> int:
         "recorded_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "output_tail": output[-2000:],
         "plan": args.plan,
+        "tests": count_tests(output),
+        "config_command": cfg.get("test_command"),
     }
     kl.ensure_keel_dir(root)
     d = kl.evidence_dir(root)
@@ -156,6 +180,11 @@ def evidence_record(args) -> int:
 
     verdict = "PASS" if proc.returncode == 0 else "FAIL"
     note = " (uncommitted changes: commit, then record again before shipping)" if dirty else ""
+    problem = kl.evidence_problem(record, cfg) if proc.returncode == 0 else None
+    if problem:
+        note += f"\n  ! không được ship gate tính: {problem}"
+    if record["tests"] is not None:
+        note = f" · {record['tests']} test" + note
     print(f"\nkeel evidence: {verdict} exit={proc.returncode} head={str(record['head'])[:8]} "
           f"in {duration}s{note}")
     return proc.returncode
@@ -251,6 +280,7 @@ SWITCHES = {
     "gate": ("gate_mode", "warn", "off", "Gate quy trình (evidence, nhánh bảo vệ)"),
     "audit": ("audit.enabled", True, False, "Audit log"),
     "context": ("session_context", True, False, "Trạng thái đầu phiên"),
+    "verify": ("verify_on_stop", True, False, "Nhắc chạy test trước khi dừng (Stop hook)"),
 }
 
 
