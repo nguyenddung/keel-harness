@@ -138,7 +138,7 @@ keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 Khi mở, Keel in một banner:
 
 ```
-⚓ KEEL 0.6.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 0.8.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 ```
 
@@ -1101,7 +1101,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                90 test
+    tests/test_keel.py                136 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
