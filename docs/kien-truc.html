@@ -211,13 +211,13 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <h2 id="keelcli"><span class="n">2b</span>Giao diện Keel CLI</h2>
 <p class="sub">Gõ <code>keel</code> thay cho <code>claude</code>: vẫn là Claude Code đầy đủ, nhưng khoác giao diện Keel. Chỉ áp dụng cho phiên đó, qua <code>claude --settings &lt;file tạm&gt;</code>.</p>
 <pre><code>$ keel                       # hoặc keel -P sonnet · keel -P deepseek · keel -c
-⚓ KEEL 0.6.0  ·  acc-agent-be  ·  ⎇ feat/ocr-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 0.6.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go &lt;việc&gt;  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 
-&gt; /keel:go thêm retry cho client OCR
+&gt; /keel:go thêm retry cho client HTTP
 ✻ Đang thả neo…
 ────────────────────────────────────────────────────────────────────────
-⚓ keel │ acc-agent-be ⎇ feat/ocr-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34%</code></pre>
+⚓ keel │ my-service ⎇ feat/http-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34%</code></pre>
 <div class="tbl"><table>
 <tr><th>Phần</th><th>Cơ chế Claude Code</th><th>Tuỳ biến trong <code>~/.config/keel/cli.json</code></th></tr>
 <tr><td>Banner khi mở</td><td>launcher in trước khi <code>exec claude</code></td><td><code>banner</code>, <code>accent</code></td></tr>
@@ -527,7 +527,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
       <li><code>KEEL_GATE_MODE=block claude</code>: một phiên làm việc nghiêm khi sắp release.</li>
       <li><code>branch_modes</code>: ví dụ <code>"hotfix/*": "block"</code>.</li>
       <li>Ghim model cho agent: dòng <code>model:</code> trong <code>agents/*.md</code>.</li>
-      <li>Gộp các skill cá nhân (<code>bao-cao-khhd</code>, <code>e30-task</code>, <code>idp-engine</code>, <code>document-intake</code>) vào Keel để chúng đi theo bạn trên mọi máy. Hiện chúng vẫn chạy riêng từ <code>~/.claude/skills</code>.</li>
+      <li>Skill riêng có thông tin nội bộ (URL, token, tên dự án): giữ ở <code>~/.claude/skills</code>, không đưa vào repo Keel.</li>
     </ul></div>
 </div>
 

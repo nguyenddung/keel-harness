@@ -37,7 +37,7 @@ Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
 ```bash
 cd ~/code/<repo> && keel init     # một lần cho mỗi repo: lệnh test, nhánh bảo vệ, pre-push hook
 keel                               # Keel CLI: Claude Code + banner, thanh trạng thái, spinner, style Keel
-> /keel:go thêm retry cho client OCR   # Keel tự chọn đường đi và chạy hết chuỗi
+> /keel:go thêm retry cho client HTTP   # Keel tự chọn đường đi và chạy hết chuỗi
 > /keel:go                             # "bước tiếp theo là gì?"
 ```
 

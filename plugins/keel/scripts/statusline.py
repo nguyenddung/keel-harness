@@ -5,7 +5,7 @@ Claude Code runs this after each update and passes session JSON on stdin
 (model.display_name, workspace.current_dir, context_window.used_percentage,
 cost.total_cost_usd, …). It prints one line:
 
-  ⚓ keel │ acc-agent-be ⎇ feat/x │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 · ctx 34% │ $0.12
+  ⚓ keel │ my-service ⎇ feat/x │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 · ctx 34% │ $0.12
 
 Reads only files (no git process) so it stays fast. Which items appear, their
 order and colours come from ~/.config/keel/cli.json → "statusline".

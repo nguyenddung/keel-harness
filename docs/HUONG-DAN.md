@@ -75,7 +75,7 @@ Khuyên dùng: **`user`**, để Keel đi theo bạn ở mọi repo.
 claude plugin list                 # thấy keel@keel, enabled
 ```
 
-Mở một phiên mới trong một repo git (`cd ~/code/acc-agent-be && claude`), rồi:
+Mở một phiên mới trong một repo git (`cd ~/code/my-service && claude`), rồi:
 
 - gõ `/keel:` thì danh sách 17 skill hiện ra;
 - hỏi Claude "Keel đang báo trạng thái gì?". Claude sẽ đọc được dòng `Keel harness is active…` và `Repo: … · branch: … · gate_mode: warn` mà hook đầu phiên đưa vào.
@@ -88,10 +88,10 @@ python3 ~/code/keel/plugins/keel/scripts/keel.py doctor
 
 ### 2.4. Tránh đụng hàng với harness `hs`
 
-Repo `acc-agent-be` đang cài plugin `hs` (sdlc-harness 7.6.0). Bật cả hai thì bạn có hai bộ `plan`/`cook`/`test` và hai lớp hook. Khi muốn dùng Keel ở đó, tắt `hs`:
+Nếu một repo đã cài harness khác, ví dụ plugin `hs` của sdlc-harness, thì bật cả hai sẽ có hai bộ `plan`/`cook`/`test` và hai lớp hook. Khi muốn dùng Keel ở đó, tắt `hs`:
 
 ```bash
-cd ~/code/acc-agent-be
+cd ~/code/my-service
 claude plugin disable hs@hs-local
 ```
 
@@ -111,7 +111,7 @@ Skill gọi `python3 …/keel/scripts/keel.py …`. Để Claude không hỏi qu
 Một lệnh cho mỗi repo:
 
 ```bash
-cd ~/code/acc-agent-be
+cd ~/code/my-service
 keel init --dry-run      # xem trước, chưa ghi gì
 keel init                # ghi .keel/config.json + cài git pre-push hook
 ```
@@ -137,14 +137,14 @@ keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 Khi mở, Keel in một banner:
 
 ```
-⚓ KEEL 0.6.0  ·  acc-agent-be  ·  ⎇ feat/ocr-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 0.6.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 ```
 
 Trong phiên, thanh trạng thái ở cuối màn hình luôn hiện:
 
 ```
-⚓ keel │ acc-agent-be ⎇ feat/ocr-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34% │ $0.12
+⚓ keel │ my-service ⎇ feat/http-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34% │ $0.12
 ```
 
 - Nhánh bảo vệ hiện màu vàng; evidence hiện ✓ khi đúng commit HEAD, ✗ khi thiếu hoặc fail.
@@ -223,7 +223,7 @@ Tiện ích:
 
 ## 4. Từng skill: khi nào dùng, gõ gì, được gì
 
-Mọi skill gọi được bằng `/keel:<tên>` kèm mô tả, ví dụ `/keel:plan thêm retry cho client OCR`. Bạn cũng có thể **nói bình thường** ("lên plan cho…", "chạy test đi", "tạo MR"); Claude tự nhận ra skill phù hợp qua phần mô tả của nó.
+Mọi skill gọi được bằng `/keel:<tên>` kèm mô tả, ví dụ `/keel:plan thêm retry cho client HTTP`. Bạn cũng có thể **nói bình thường** ("lên plan cho…", "chạy test đi", "tạo MR"); Claude tự nhận ra skill phù hợp qua phần mô tả của nó.
 
 Ba skill **kỷ luật** (`tdd`, `verify`, `debug`) được Claude tự kích hoạt khi phù hợp, bạn hiếm khi phải gọi tay.
 
@@ -263,7 +263,7 @@ Skill là hướng dẫn chứ không phải luật: Claude được bỏ một 
 **Kết quả:** `.keel/plans/<YYMMDD>-<slug>/brief.md`.
 
 ```
-/keel:grill Muốn gửi ground truth từ SP sang Studio theo lô thay vì từng bản ghi
+/keel:grill Muốn đồng bộ đơn hàng sang hệ thống kho theo lô thay vì từng bản ghi
 ```
 
 Mẹo: muốn dừng sớm thì nói "đủ rồi". Claude sẽ ghi các câu hỏi còn mở vào brief.
@@ -281,7 +281,7 @@ Mẹo: muốn dừng sớm thì nói "đủ rồi". Claude sẽ ghi các câu h�
 **Kết quả:** `decision.md` trong thư mục plan.
 
 ```
-/keel:brainstorm Gửi batch: dùng Celery, asyncio.gather có giới hạn, hay endpoint bulk của Studio?
+/keel:brainstorm Gửi batch: dùng Celery, asyncio.gather có giới hạn, hay endpoint bulk của hệ thống kho?
 ```
 
 ### 4.3. `/keel:plan`: kế hoạch thành file
@@ -302,7 +302,7 @@ Mẹo: muốn dừng sớm thì nói "đủ rồi". Claude sẽ ghi các câu h�
 **Kết quả:** `.keel/plans/<YYMMDD>-<slug>/plan.md`. Đây là file nên commit để review được.
 
 ```
-/keel:plan Thêm retry có backoff cho clients/ocr.py khi DI trả 429/503
+/keel:plan Thêm retry có backoff cho clients/partner_api.py khi API đối tác trả 429/503
 ```
 
 Plan được viết cho một kỹ sư không có ngữ cảnh, nên subagent hoặc phiên sau có thể làm tiếp chỉ bằng cách đọc file.
@@ -327,7 +327,7 @@ Plan được viết cho một kỹ sư không có ngữ cảnh, nên subagent h
 
 ```
 /keel:cook
-/keel:cook 261130-ocr-retry, làm từ T3
+/keel:cook 261130-http-retry, làm từ T3
 ```
 
 ### 4.5. `/keel:tdd`: kỷ luật red–green–refactor *(tự kích hoạt)*
@@ -401,7 +401,7 @@ Khi **nhận** review từ người khác: Claude kiểm từng comment với co
 
 ```
 /keel:debug  (dán traceback)
-/keel:debug job sync Studio thỉnh thoảng gửi trùng bản ghi
+/keel:debug job đồng bộ kho thỉnh thoảng gửi trùng bản ghi
 ```
 
 ### 4.10. `/keel:fix`: lối nhanh cho sửa nhỏ
@@ -438,7 +438,7 @@ Khi **nhận** review từ người khác: Claude kiểm từng comment với co
 
 ### 4.12. `/keel:worktree`: làm trên nhánh riêng
 
-Tạo worktree bên cạnh repo, ví dụ `git worktree add ../acc-agent-be-wt-ocr-retry -b feat/ocr-retry origin/develop`. Sau đó setup giống CI (`uv sync`), hỏi bạn trước khi copy `.env`, và chạy test lấy baseline.
+Tạo worktree bên cạnh repo, ví dụ `git worktree add ../my-service-wt-http-retry -b feat/http-retry origin/develop`. Sau đó setup giống CI (`uv sync`), hỏi bạn trước khi copy `.env`, và chạy test lấy baseline.
 
 Dùng khi checkout chính đang dở việc khác, khi đang đứng trên nhánh bảo vệ, hoặc khi muốn **chạy nhiều phiên Claude song song**, mỗi phiên một worktree.
 
@@ -481,7 +481,7 @@ Thứ tự tìm: code của repo và **mã nguồn thư viện đúng phiên b�
 | `keel:standards-reviewer` | `review` | chỉ đọc | bug, test yếu, bảo mật, dữ liệu, hiệu năng, quy ước repo |
 | `keel:bug-prover` | `review` | chỉ ghi vào `.keel/proofs/` | biến mỗi nghi vấn bug thành **một test fail**; finding chỉ được giữ khi proof fail đúng lý do (mục 9.2) |
 
-Bạn cũng có thể gọi thẳng, ví dụ: "dùng agent keel:standards-reviewer review file clients/ocr.py".
+Bạn cũng có thể gọi thẳng, ví dụ: "dùng agent keel:standards-reviewer review file clients/partner_api.py".
 
 ---
 
@@ -582,7 +582,7 @@ Các hook ở trên là hook của Claude Code, nên chỉ thấy lệnh **Claud
 **Cài cho một repo** (cài một lần cho mỗi clone):
 
 ```bash
-cd ~/code/acc-agent-be
+cd ~/code/my-service
 keel prepush install          # cài hook (tự cài lệnh `keel` nếu chưa có)
 keel prepush status           # xem đã cài chưa
 keel prepush uninstall        # gỡ
@@ -606,7 +606,7 @@ Ví dụ khi bị chặn:
 
 ```
 [keel pre-push] CHẶN push:
-  ✘ 'feat/ocr-retry' @ 1a2b3c4d chưa có evidence test pass (chạy /keel:test hoặc: keel evidence record -- <lệnh test>)
+  ✘ 'feat/http-retry' @ 1a2b3c4d chưa có evidence test pass (chạy /keel:test hoặc: keel evidence record -- <lệnh test>)
   (gate_mode=block; bỏ qua một lần: git push --no-verify)
 ```
 
@@ -627,12 +627,12 @@ Ví dụ khi bị chặn:
   "command": "uv run pytest -q",
   "exit_code": 0,
   "head": "27bbff96…",
-  "branch": "feat/ocr-retry",
+  "branch": "feat/http-retry",
   "dirty": false,
   "duration_s": 41.2,
   "recorded_at": "2026-11-30T15:02:11+07:00",
   "output_tail": "… 312 passed in 40.8s",
-  "plan": "261130-ocr-retry"
+  "plan": "261130-http-retry"
 }
 ```
 
@@ -676,9 +676,9 @@ Bản ghi có thêm `tests` (số test) và `config_command`. Claude không th�
 | `test_command` | `null` | lệnh test mặc định cho `keel evidence record` khi không truyền lệnh. Khi đã đặt, evidence chỉ được tính nếu chạy đúng lệnh này |
 | `verify_on_stop` | `true` | hook `Stop` nhắc Claude chạy test khi kết thúc lượt trên code chưa test (mục 6.2c) |
 
-### 8.3. Ví dụ cho `acc-agent-be`
+### 8.3. Ví dụ cho `my-service`
 
-Tạo `~/code/acc-agent-be/.keel/config.json`:
+Tạo `~/code/my-service/.keel/config.json`:
 
 ```json
 {
@@ -687,7 +687,7 @@ Tạo `~/code/acc-agent-be/.keel/config.json`:
 }
 ```
 
-`release/*` **không** khớp với `release-feature-studio-samples`. Nếu các nhánh `release-…` của team là nhánh chung, hãy thêm `"release-*"` như trên.
+`release/*` **không** khớp với `release-2026-q4`. Nếu các nhánh `release-…` của team là nhánh chung, hãy thêm `"release-*"` như trên.
 
 ### 8.4. Một phiên làm việc "nghiêm"
 
@@ -802,10 +802,10 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 Ví dụ:
 
 ```bash
-cd ~/code/acc-agent-be
+cd ~/code/my-service
 keel evidence record -- uv run pytest -q tests/clients
 keel evidence status && git push
-keel audit --days 7 --project acc-agent-be
+keel audit --days 7 --project my-service
 ```
 
 ### 9.1. Đo hiệu năng: `keel bench`
@@ -921,16 +921,16 @@ cat ~/.local/state/keel/audit/*.jsonl | jq -r 'select(.ok==false) | .tool' | sor
 ### 11.1. Tính năng mới, từ yêu cầu đến MR GitLab
 
 ```text
-cd ~/code/acc-agent-be && claude
+cd ~/code/my-service && claude
 
-> /keel:grill Cần gửi ground truth sang Studio theo lô 50 bản ghi, có retry
+> /keel:grill Cần đồng bộ đơn hàng sang hệ thống kho theo lô 50 bản ghi, có retry
   (trả lời 5–6 câu hỏi; Claude ghi brief.md)
 
 > /keel:brainstorm
   (chọn phương án; decision.md)
 
 > /keel:worktree
-  (tạo ../acc-agent-be-wt-gt-batch trên feat/gt-batch từ origin/develop)
+  (tạo ../my-service-wt-batch-sync trên feat/batch-sync từ origin/develop)
 
 > /keel:plan
   (đọc plan, sửa nếu cần) > ok duyệt
@@ -988,7 +988,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
 ### 11.7. Retro hằng tuần
 
 ```text
-> /keel:retro dựa trên audit 7 ngày của acc-agent-be
+> /keel:retro dựa trên audit 7 ngày của my-service
   → đề xuất: thêm test_command, allow rule cho "uv run pytest *", một dòng CLAUDE.md…
 > áp dụng 1 và 3
 ```
@@ -1004,8 +1004,8 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
 5. **Plan mode của Claude Code + Keel:** `Shift+Tab` hai lần để vào plan mode, rồi `/keel:plan`. Claude chỉ đọc và lập plan, không sửa code.
 6. **Chạy headless:** `claude -p "/keel:test"` trong script, hoặc kiểm nhanh trước khi push: `keel evidence status || echo "chưa có evidence"`.
 7. **Phiên nghiêm khi sắp release:** `KEEL_GATE_MODE=block claude`.
-8. **Gom kiến thức cá nhân vào Keel:** repo giờ là private, nên bạn có thể chuyển các skill riêng (`bao-cao-khhd`, `e30-task`, `idp-engine`, `document-intake`) vào `plugins/keel/skills/` để đi theo bạn trên mọi máy (xem mục 13).
-9. **Cài `glab`** để `/keel:ship` mở MR GitLab bằng một lệnh: `glab auth login` với GitLab công ty.
+8. **Skill riêng để ngoài repo Keel:** skill chứa thông tin nội bộ (URL, token, tên dự án, tên người) giữ ở `~/.claude/skills` trên máy bạn. Chỉ đưa vào `plugins/keel/skills/` những skill dùng chung được (xem mục 13).
+9. **Cài `glab`** để `/keel:ship` mở MR GitLab bằng một lệnh: `glab auth login` với GitLab của bạn.
 10. **Định kỳ `/keel:retro`.** Harness tốt dần lên nhờ các đề xuất đến từ chính dữ liệu làm việc của bạn.
 
 ---
