@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements exactly one task from a Keel plan with test-first discipline and reports evidence. Give it the plan path, the task id, the files in scope and the verification command. Use from /keel:cook for independent tasks.
+description: Implements one Keel plan task test-first and reports evidence. Give it the plan path, task id, files in scope and the verify command.
 model: inherit
 ---
 

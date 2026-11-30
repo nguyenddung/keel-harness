@@ -1,6 +1,6 @@
 ---
 name: test
-description: Run the project's test suite and record the result as Keel evidence for the current commit. Use after implementing, before review or shipping, when the user says "chạy test", "run tests", "verify", or when the Keel ship gate reports missing or stale evidence. The ship gate checks this evidence on git push / MR / PR.
+description: Run the full test suite and record it as Keel evidence for HEAD (the ship gate checks it). Use before review or ship, for "chạy test", "run tests", or when the gate reports missing or stale evidence.
 ---
 
 # Test — run it, record it, read it

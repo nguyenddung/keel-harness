@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: Start isolated work in a git worktree on a new branch, so the main checkout stays clean and several tasks can run in parallel. Use before cooking a plan when the current checkout is busy or on a protected branch, or when the user says "worktree", "làm song song", "nhánh riêng".
+description: Start work on a new branch in a separate git worktree (clean checkout, parallel tasks). Use on a protected or busy checkout, or for "worktree", "làm song song", "nhánh riêng".
 ---
 
 # Worktree — isolate the work

@@ -399,6 +399,43 @@ def active_plans(root: Path) -> list[tuple[str, str]]:
     return out
 
 
+# ── hook health ─────────────────────────────────────────────────────────────
+
+def hook_errors_path() -> Path:
+    return state_dir() / "hook-errors.jsonl"
+
+
+def record_hook_error(hook: str, exc: BaseException) -> None:
+    """A hook failed open: remember it so the failure is not silent. Never raises."""
+    try:
+        p = hook_errors_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"t": time.time(), "hook": hook,
+                                 "error": f"{type(exc).__name__}: {exc}"[:200]},
+                                ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def recent_hook_errors(hours: float = 24) -> list:
+    """Hook failures in the last `hours`, oldest first."""
+    cutoff = time.time() - hours * 3600
+    out = []
+    try:
+        lines = hook_errors_path().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for ln in lines[-500:]:
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if rec.get("t", 0) >= cutoff:
+            out.append(rec)
+    return out
+
+
 # ── audit log ───────────────────────────────────────────────────────────────
 
 def audit_write(record: dict, cfg: Optional[dict] = None) -> None:

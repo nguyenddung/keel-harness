@@ -1280,6 +1280,15 @@ class StopHookTest(RepoTestCase):
         self.assertIn("skip", out["reason"])
         self.assertIn("test_b", out["reason"])
 
+    def test_notify_mode_tells_the_user_without_an_extra_turn(self):
+        (self.root / ".keel").mkdir(exist_ok=True)
+        (self.root / ".keel" / "config.json").write_text(json.dumps({"verify_on_stop": "notify"}))
+        self.edit("app/core.py", "x = 1\n")
+        out = self.stop()
+        self.assertNotIn("decision", out)
+        self.assertIn("app/core.py", out["systemMessage"])
+        self.assertEqual({}, self.stop())
+
     def test_session_end_removes_tracking(self):
         self.edit("app/core.py", "x = 1\n")
         self.hook("audit", {"hook_event_name": "SessionEnd", "session_id": "s1", "cwd": str(self.root)})
@@ -1325,6 +1334,83 @@ class SensitiveEditTest(HookTest):
         self.assertIn("261130-x", text)
         self.assertIn("T2 — retry on timeout", text)
         self.assertIn("1/2", text)
+
+
+FORK_BOMB = ":" + "(){ :|:& };:"
+
+
+class GuardFalsePositiveTest(unittest.TestCase):
+    """0.8.0: text that is only data (heredoc bodies, single-quoted strings) is not a command."""
+
+    def test_data_is_not_a_command(self):
+        for cmd in ("python3 - <<'EOF'\nprint('rm -rf /')\nEOF",
+                    "cat > notes.md <<'EOF'\ngit push -f origin main\nEOF",
+                    "cat <<EOF > x.sh\nrm -rf ~\nEOF\necho done",
+                    "git commit -m 'doc: never run $(rm -rf ~)'",
+                    "echo 'use `rm -rf /` never'",
+                    f"echo 'fork bomb looks like {FORK_BOMB}'",
+                    f"python3 - <<'EOF'\nx = '{FORK_BOMB}'\nEOF",
+                    "git commit -F - <<'EOF'\nfix: guard KEEL_GATE_MODE=off and .keel/evidence\nEOF"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(set(), levels(cmd))
+
+    def test_code_fed_to_a_shell_is_still_checked(self):
+        for cmd, rule in (("bash <<'EOF'\nrm -rf ~\nEOF", "rm-rf-root"),
+                          ("sh -s <<EOF\ngit push -f origin main\nEOF", "git-push-force-protected"),
+                          ('echo "$(rm -rf ~)"', "rm-rf-root"),
+                          ("cat <<'EOF' | bash\nrm -rf ~\nEOF", "rm-rf-root"),
+                          ('bash -c "$(cat <<EOF\nrm -rf ~\nEOF\n)"', "rm-rf-root"),
+                          ("cat <<EOF | sudo /bin/sh -s\ngit push -f origin main\nEOF", "git-push-force-protected"),
+                          ("cat <<'EOF'\nok\nEOF\nrm -rf ~", "rm-rf-root"),
+                          (FORK_BOMB, "fork-bomb"),
+                          ("echo hi; " + FORK_BOMB, "fork-bomb")):
+            with self.subTest(cmd=cmd):
+                self.assertIn((gr.DENY, rule), levels(cmd))
+
+
+class HookHealthTest(RepoTestCase):
+    """0.8.0: a hook that fails open must not fail silently."""
+
+    def broken_call(self):
+        proc = subprocess.run([sys.executable, str(HOOK), "pre-bash"], input="not json: git push",
+                              capture_output=True, text=True, env=self.env)
+        self.assertEqual(0, proc.returncode)  # still fails open
+
+    def test_errors_are_recorded_and_reported_at_session_start(self):
+        out = self.hook("session-start", {"cwd": str(self.root), "source": "startup"})
+        self.assertNotIn("hook error", json.dumps(out))
+        self.broken_call()
+        self.broken_call()
+        out = self.hook("session-start", {"cwd": str(self.root), "source": "startup"})
+        self.assertIn("2 hook error", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("keel doctor", out["systemMessage"])
+
+    def test_doctor_lists_recent_errors(self):
+        self.broken_call()
+        doc = self.cli("doctor")
+        self.assertIn("pre-bash", doc.stdout)
+        self.assertIn("hook errors", doc.stdout)
+
+
+class PrivateModeTest(RepoTestCase):
+    """0.8.0: `keel init --private` leaves no trace a teammate could see."""
+
+    def test_private_init_hides_keel_dir(self):
+        out = self.cli("init", "--private", "--no-prepush")
+        self.assertEqual(0, out.returncode, out.stderr)
+        self.cli("plan", "new", "x")
+        self.cli("evidence", "record", "--", "true")
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=self.root,
+                                capture_output=True, text=True).stdout
+        self.assertEqual("", status)
+        self.assertTrue(json.loads(self.cli("state").stdout)["private"])
+        self.cli("init", "--private", "--no-prepush")  # idempotent
+        exclude = (self.root / ".git" / "info" / "exclude").read_text()
+        self.assertEqual(1, exclude.splitlines().count("/.keel/"))
+
+    def test_default_init_is_not_private(self):
+        self.cli("init", "--no-prepush")
+        self.assertFalse(json.loads(self.cli("state").stdout)["private"])
 
 
 if __name__ == "__main__":

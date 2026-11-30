@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Reviews a diff for correctness bugs, missing or weak tests, security issues and violations of the repo's own rules. Read-only. Use from /keel:review in parallel with spec-reviewer.
+description: Read-only. Reviews a diff for bugs, weak tests, security issues and violations of the repo rules. Used by /keel:review.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---

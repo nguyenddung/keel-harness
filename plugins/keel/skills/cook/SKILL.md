@@ -1,6 +1,6 @@
 ---
 name: cook
-description: Implement an approved Keel plan task by task with test-first discipline. Use when the user says "cook", "implement the plan", "làm theo plan", "triển khai", or after /keel:plan is approved. Works through .keel/plans/<dir>/plan.md, writes the failing test first, makes it pass, ticks the task and logs decisions; can hand tasks to the keel implementer subagent.
+description: Implement an approved Keel plan (.keel/plans/*/plan.md) task by task, test first. Use after plan approval or when the user says "cook", "implement the plan", "làm theo plan", "triển khai".
 ---
 
 # Cook — execute the plan, one verified task at a time

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Write an implementation plan as a file before coding a non-trivial change (more than ~1 file or ~30 lines, a new feature, a refactor, a migration). Use when the user asks to plan, "lên plan", "lập kế hoạch", or approves a design. Produces .keel/plans/<date>-<slug>/plan.md with Done criteria and small test-first tasks, then asks for approval.
+description: Write .keel/plans/<date>-<slug>/plan.md (Done criteria, small test-first tasks) and get approval before a non-trivial change (>1 file or ~30 lines, feature, refactor, migration). Use for "plan", "lên plan", "lập kế hoạch".
 ---
 
 # Plan — a plan a fresh engineer could execute
@@ -22,6 +22,6 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (if the variable
 8. **Ask for approval.** Show the Goal, Done when and task titles (not the whole file). On approval: `keel plan status <dir> approved`.
 
 ## Rules
-- Plans live in the repo (`.keel/plans/`) so they survive context resets and can be reviewed.
+- Plans live in the repo (`.keel/plans/`) so they survive context resets and can be reviewed. If `keel state` says `"private": true`, `.keel/` is hidden from git on purpose: never commit plans or link them from an MR.
 - Never start implementing in this skill. Next step after approval: `/keel:cook`.
 - If the user is in a hurry and the change is small, suggest `/keel:fix` instead.

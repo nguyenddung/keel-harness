@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Alignment interview before building. Use when a request is vague, large, or has more than one reasonable reading — before planning or writing code — or when the user says "grill me", "hỏi kỹ", "làm rõ yêu cầu". Asks one sharp question at a time until goal, scope, Done criteria and constraints are pinned down, then writes them into a brief.
+description: Clarify a vague, large or ambiguous request one question at a time, then write a brief (goal, Done, scope). Use before planning such work or for "grill me", "hỏi kỹ", "làm rõ yêu cầu".
 ---
 
 # Grill — align before you build

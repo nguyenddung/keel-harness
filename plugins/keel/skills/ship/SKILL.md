@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Finish a branch — check plan and evidence, commit, push and open a GitLab MR (glab or GitLab API) or GitHub PR with a clear description. Use when the user says "ship", "push", "tạo MR", "mở PR", "merge request", or the work is reviewed and green. Never merges, never force-pushes protected branches.
+description: Push the branch and open a GitLab MR or GitHub PR with test evidence in the description, after checking plan and evidence. Use for "ship", "push", "tạo MR", "mở PR". Never merges.
 ---
 
 # Ship — land the branch with proof attached
@@ -24,7 +24,7 @@ The Keel ship gate re-checks evidence on `git push`, `glab mr create` and `gh pr
 3. Description template:
    ```
    ## Why
-   <goal, link to issue/plan>
+   <goal, link to issue/plan (no plan link when `keel state` says private)>
    ## What changed
    - <bullets, user-visible first>
    ## How it was verified

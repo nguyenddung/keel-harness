@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.7.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.8.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -122,6 +122,7 @@ keel init                # ghi .keel/config.json + cài git pre-push hook
 - **Chỉ ghi khoá còn thiếu.** Giá trị bạn đã đặt được giữ nguyên, trừ khi thêm `--force`.
 - **Cài git pre-push hook** (mục 6.5). Repo đã có hook khác thì dùng `--chain`; không muốn cài hook thì dùng `--no-prepush`.
 - Cài luôn lệnh ngắn `keel` vào `~/.local/bin`.
+- *(0.8.0)* **`--private`:** ghi `/.keel/` vào `.git/info/exclude` của bản clone này. Plan, evidence và ghi chú vẫn hoạt động như thường nhưng không bao giờ hiện trong `git status`, nên đồng nghiệp không dùng Keel cũng không thấy gì. Hợp với repo của team chưa thống nhất dùng Keel. `keel state` trả về `"private": true`.
 
 Repo chưa `init` thì đầu mỗi phiên Claude sẽ gợi ý bạn chạy nó.
 
@@ -564,6 +565,8 @@ Lỗi hay gặp nhất của agent là sửa code xong rồi nói "xong" mà **k
 
 Khi Claude kết thúc một lượt mà còn file code được sửa **sau lần chạy test cuối**, hook `Stop` trả về `decision: block` **một lần** kèm danh sách file. Claude phải chạy test và báo kết quả, hoặc nói một dòng vì sao không cần (vd. "chỉ đổi comment", "chưa xong, còn T3"). Hook cũng soi diff chưa commit của các file đó để tìm **dấu hiệu làm yếu test**: thêm `@pytest.mark.skip`/`xfail`, `it.skip`, `.only`, `t.Skip`, `#[ignore]`, `assert True`, hoặc xoá một hàm `test_…`. Dấu hiệu này được báo kể cả khi test đã chạy xanh.
 
+Muốn được nhắc mà không tốn lượt của Claude: đặt `"verify_on_stop": "notify"`. Khi đó hook chỉ hiện dòng nhắc cho **bạn** (không chặn, không tốn token); bạn tự quyết có bảo Claude chạy test hay không.
+
 Không bao giờ lặp vô hạn: lần dừng thứ hai trong cùng lượt (`stop_hook_active`) luôn được cho qua, và một lần nhắc đã bao luôn các sửa đổi trước đó. Tắt trên nhánh khám phá (`spike/*`…) và khi gate là `off`. Công tắc: `verify` (Claude không được tự tắt).
 
 ### 6.3. `audit`: ghi log (chạy nền, không làm chậm)
@@ -573,7 +576,8 @@ Sau mỗi tool, mỗi prompt, mỗi subagent kết thúc và cuối phiên, hook
 ### 6.4. Nguyên tắc an toàn của chính hook
 
 - **Fail-open:** nếu hook lỗi (bug, payload lạ), nó in một dòng `keel: … error (ignored)` rồi cho phiên chạy tiếp. Keel không bao giờ khoá phiên của bạn vì lỗi của chính nó.
-- Bộ phân tích lệnh là **best-effort**: tách theo `;`, `&&`, `||`, `|`, xuống dòng, và đọc từng đoạn bằng `shlex`; chữ trong dấu nháy không bị tính là lệnh (`echo "rm -rf /"` không bị chặn). Từ 0.7.0 nó đọc vào trong `bash|sh|zsh -c '…'`, `eval`, `$(…)`, backtick, `xargs <lệnh>` và `find … -exec <lệnh>` (tối đa 3 tầng). Nó **không** đọc script được gọi hay chương trình `python -c`, và không biết `xargs` nhận gì từ stdin. Đây là lưới an toàn, không phải sandbox, nên vẫn giữ các rule permission (`ask`/`deny`) trong `settings.json`.
+- **…nhưng không lặng lẽ** *(0.8.0)*: mỗi lỗi được ghi vào `~/.local/state/keel/hook-errors.jsonl`. Nếu có lỗi trong 24h, đầu phiên bạn thấy `[keel] ⚠ N lỗi hook…`, Claude cũng được báo, và `keel doctor` liệt kê chi tiết (exit 1).
+- Bộ phân tích lệnh là **best-effort**: tách theo `;`, `&&`, `||`, `|`, xuống dòng, và đọc từng đoạn bằng `shlex`; chữ trong dấu nháy không bị tính là lệnh (`echo "rm -rf /"` không bị chặn). Từ 0.8.0, **thân heredoc và chuỗi trong nháy đơn là dữ liệu**: `cat > f <<EOF`, `python3 - <<EOF`, `git commit -F - <<EOF`, `git commit -m '… $(rm -rf ~) …'` không còn bị chặn nhầm. Ngoại lệ: dòng mở heredoc có shell (`bash <<EOF`, `cat <<EOF | sh`, `bash -c "$(cat <<EOF`) thì thân vẫn bị soi như lệnh. Từ 0.7.0 nó đọc vào trong `bash|sh|zsh -c '…'`, `eval`, `$(…)`, backtick, `xargs <lệnh>` và `find … -exec <lệnh>` (tối đa 3 tầng). Nó **không** đọc script được gọi hay chương trình `python -c`, và không biết `xargs` nhận gì từ stdin. Đây là lưới an toàn, không phải sandbox, nên vẫn giữ các rule permission (`ask`/`deny`) trong `settings.json`.
 
 ### 6.5. Git pre-push hook: chặn cả lệnh push bạn tự gõ
 
@@ -733,7 +737,7 @@ Bản ghi có thêm `tests` (số test) và `config_command`. Claude không th�
 | `audit.log_commands` | `false` | `true` thì ghi cả lệnh Bash (cắt ở 300 ký tự). Cẩn thận: lệnh có thể chứa secret. |
 | `language` | `"vi"` | `vi` thì Claude trả lời tiếng Việt |
 | `test_command` | `null` | lệnh test mặc định cho `keel evidence record` khi không truyền lệnh. Khi đã đặt, evidence chỉ được tính nếu chạy đúng lệnh này |
-| `verify_on_stop` | `true` | hook `Stop` nhắc Claude chạy test khi kết thúc lượt trên code chưa test (mục 6.2c) |
+| `verify_on_stop` | `true` | hook `Stop` nhắc Claude chạy test khi kết thúc lượt trên code chưa test (mục 6.2c). `"notify"`: chỉ báo cho bạn, không bắt Claude làm thêm lượt. `false`: tắt |
 
 ### 8.3. Ví dụ cho `my-service`
 

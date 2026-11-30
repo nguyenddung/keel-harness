@@ -13,6 +13,7 @@ reads each piece with shlex, and follows commands one level down (up to MAX_DEPT
 """
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 
@@ -435,13 +436,111 @@ def _check_program(words: list[str], ctx: Context, prog: str) -> list[Finding]:
     return []
 
 
+# `<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"`, not the here-string `<<<`.
+HEREDOC_OP = re.compile(r"(?<!<)<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+FORK_BOMB = ":" + "(){"
+
+
+def _unquoted(text: str, double: bool = False) -> str:
+    """The text with single-quoted spans removed (and double-quoted ones too if double).
+
+    Single quotes stop every expansion, so what they hold is data, never a command.
+    Double quotes still expand $(...) and backticks, so they are kept by default.
+    """
+    out, i, n, in_double = [], 0, len(text), False
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and not in_double and i + 1 < n:
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if ch == "'" and not in_double:
+            j = text.find("'", i + 1)
+            if j < 0:
+                break
+            i = j + 1
+            continue
+        if ch == '"':
+            in_double = not in_double
+            if double:
+                i += 1
+                continue
+        if not (double and in_double):
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _open_quote(prefix: str) -> bool:
+    """True when prefix ends inside an unclosed single or double quote."""
+    quote, i = None, 0
+    while i < len(prefix):
+        ch = prefix[i]
+        if ch == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote is None and ch in "'\"":
+            quote = ch
+        elif ch == quote:
+            quote = None
+        i += 1
+    return quote is not None
+
+
+SHELL_WORD = re.compile(r"(?:^|[\s|;&(`])(?:[\w./-]*/)?(?:%s|eval|source)(?=$|[\s;&|)])"
+                        % "|".join(sorted(SHELLS)))
+
+
+def _line_runs_shell(line: str) -> bool:
+    """Whether a shell may execute a heredoc started on this line: `bash <<EOF`,
+    `cat <<EOF | sh`, `bash -c "$(cat <<EOF`, `eval "$(cat <<EOF`. Conservative:
+    any shell word outside single quotes counts."""
+    return bool(SHELL_WORD.search(_unquoted(line)))
+
+
+def strip_data(command: str) -> tuple[str, list[str]]:
+    """Split heredoc bodies out of a command line.
+
+    Returns the command with every heredoc body removed, and the bodies that a shell
+    will execute (`bash <<EOF … EOF`), which must still be checked. Other bodies
+    (`cat > f <<EOF`, `python3 - <<EOF`, `git commit -F - <<EOF`) are data.
+    """
+    if "<<" not in command:
+        return command, []
+    kept, shell_bodies, pending = [], [], []  # pending: [(delim, strip_tabs, to_shell)]
+    body: list[str] = []
+    for line in command.split("\n"):
+        if pending:
+            delim, strip_tabs, to_shell = pending[0]
+            if (line.lstrip("\t") if strip_tabs else line) == delim:
+                if to_shell:
+                    shell_bodies.append("\n".join(body))
+                body = []
+                pending.pop(0)
+            else:
+                body.append(line)
+            continue
+        kept.append(line)
+        for m in HEREDOC_OP.finditer(line):
+            prefix = line[:m.start()]
+            if _open_quote(prefix):
+                continue  # `<<` inside a quoted string is text
+            pending.append((m.group(3), m.group(1) == "-", _line_runs_shell(line)))
+    if pending and pending[0][2] and body:  # unterminated body fed to a shell
+        shell_bodies.append("\n".join(body))
+    return "\n".join(kept), shell_bodies
+
+
 def analyze(command: str, ctx: Context, depth: int = 0) -> list[Finding]:
     findings: list[Finding] = []
     if depth > MAX_DEPTH or not command:
         return findings
-    for body in _substitutions(command):
+    command, shell_bodies = strip_data(command)
+    for body in shell_bodies:
         findings.extend(analyze(body, ctx, depth + 1))
-    if ":(){" in command.replace(" ", ""):
+    for body in _substitutions(_unquoted(command)):
+        findings.extend(analyze(body, ctx, depth + 1))
+    if FORK_BOMB in _unquoted(command, double=True).replace(" ", ""):
         findings.append(Finding(DENY, "fork-bomb", "Chặn: fork bomb."))
     segments = split_segments(command)
     for idx, seg in enumerate(segments):
@@ -465,7 +564,7 @@ def analyze(command: str, ctx: Context, depth: int = 0) -> list[Finding]:
 def git_calls(command: str) -> list[tuple[str, list[str]]]:
     """(subcommand, args) of every top-level git call in a command line."""
     out = []
-    for seg in split_segments(command):
+    for seg in split_segments(strip_data(command)[0]):
         words = strip_prefixes(seg)
         if words and Path(words[0]).name == "git":
             sub, args = _git_subcommand(words)
@@ -483,7 +582,7 @@ def commits_all(args: list[str]) -> bool:
 def is_ship_command(findings: list[Finding], command: str) -> bool:
     if any(f.rule in ("ship-mr", "ship-pr") for f in findings):
         return True
-    for seg in split_segments(command):
+    for seg in split_segments(strip_data(command)[0]):
         words = strip_prefixes(seg)
         if words and Path(words[0]).name == "git" and _git_subcommand(words)[0] == "push":
             return True

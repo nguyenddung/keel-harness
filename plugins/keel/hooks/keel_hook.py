@@ -264,8 +264,18 @@ def session_start(payload: dict) -> int:
             lines.append("This repo is not set up for Keel yet (no .keel/config.json): when it fits, "
                          "suggest `keel init` (detects the test command, protected branches, "
                          "installs the pre-push hook).")
-    _emit({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                  "additionalContext": "\n".join(lines)}})
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                  "additionalContext": "\n".join(lines)}}
+    errors = kl.recent_hook_errors()
+    if errors:
+        last = errors[-1]
+        lines.append(f"Keel: {len(errors)} hook error(s) in the last 24h (last: {last['hook']}: "
+                     f"{last['error']}). Hooks fail open, so some protection may be off; "
+                     "tell the user and suggest `keel doctor`.")
+        out["hookSpecificOutput"]["additionalContext"] = "\n".join(lines)
+        out["systemMessage"] = (f"[keel] ⚠ {len(errors)} lỗi hook trong 24h qua (gần nhất: {last['hook']}). "
+                                "Một phần bảo vệ có thể đang không chạy: xem `keel doctor`.")
+    _emit(out)
     return 0
 
 
@@ -275,10 +285,15 @@ def stop(payload: dict) -> int:
     cfg = kl.load_config(kl.repo_root(payload.get("cwd") or "."))
     reason = st.stop_reason(payload, cfg)
     if reason:
+        notify = cfg.get("verify_on_stop") == "notify"
         kl.audit_write({"event": "gate", "session": payload.get("session_id"),
                         "cwd": payload.get("cwd"), "rule": "verify-on-stop",
-                        "level": "remind", "verdict": "remind"}, cfg)
-        _emit({"decision": "block", "reason": reason})
+                        "level": "notify" if notify else "remind",
+                        "verdict": "notify" if notify else "remind"}, cfg)
+        if notify:  # tell the user only: no extra model turn, no tokens
+            _emit({"systemMessage": reason})
+        else:
+            _emit({"decision": "block", "reason": reason})
     return 0
 
 
@@ -306,6 +321,12 @@ def main(argv: list[str]) -> int:
         return handler(payload)
     except Exception as exc:  # noqa: BLE001 - fail open, never lock the session
         sys.stderr.write(f"keel: hook '{name}' error (ignored): {exc}\n")
+        try:  # ...but never silently: session-start and `keel doctor` report it
+            if kl is None:
+                _load()
+            kl.record_hook_error(name, exc)
+        except Exception:  # noqa: BLE001
+            pass
         return 0
 
 

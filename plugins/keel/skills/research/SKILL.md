@@ -1,6 +1,6 @@
 ---
 name: research
-description: Investigate a technical question against primary sources (official docs, source code, changelogs, RFCs, the repo itself) and save a cited note. Use when choosing a library or API, checking how a dependency behaves, verifying a version-specific fact, or when the user says "research", "tìm hiểu", "tra cứu". Prefers reading code and official docs over blog posts.
+description: Answer a technical question from primary sources (docs, source, changelogs) and save a cited note. Use when choosing a library or API, checking dependency behaviour or versions, or for "research", "tìm hiểu", "tra cứu".
 ---
 
 # Research — answer with sources, save the note

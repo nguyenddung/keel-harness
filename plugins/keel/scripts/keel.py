@@ -17,7 +17,7 @@
   keel.py prepush install [--chain] [--force]
                                         add Keel's git pre-push hook to this clone
   keel.py prepush uninstall | status    remove it (restoring a chained hook) / show it
-  keel.py init [--dry-run] [--force] [--chain] [--no-prepush]
+  keel.py init [--dry-run] [--force] [--chain] [--no-prepush] [--private]
                                         set this repo up in one command
   keel.py state                         repo state as JSON (branch, mode, evidence, plans…)
   keel.py affected [--base REF] [--run] tests the change can affect; --run runs only them
@@ -268,6 +268,16 @@ def doctor(_args) -> int:
         print(f"prepush  {pp.status(root)}")
     if os.environ.get("KEEL_GATE_MODE"):
         print(f"  note: KEEL_GATE_MODE={os.environ['KEEL_GATE_MODE']} overrides config")
+    errors = kl.recent_hook_errors()
+    if errors:
+        ok = False
+        print(f"hook errors (24h): {len(errors)} — hook fail-open, nên phần bảo vệ đó đã không chạy:")
+        seen = collections.Counter((e["hook"], e["error"]) for e in errors)
+        for (hook, err), n in seen.most_common(5):
+            print(f"  ! {n}× {hook}: {err}")
+        print(f"  (log: {kl.hook_errors_path()})")
+    else:
+        print("hooks    không có lỗi trong 24h")
     return 0 if ok else 1
 
 
@@ -525,7 +535,7 @@ def init_cmd(args) -> int:
         if not launcher.exists() or LAUNCHER_MARK in launcher.read_text(errors="ignore"):
             install_cli(args)
     return init_repo.init(root, str(Path(__file__).resolve()), args.dry_run, args.force,
-                          args.chain, args.prepush)
+                          args.chain, args.prepush, args.private)
 
 
 def main(argv=None) -> int:
@@ -568,6 +578,8 @@ def main(argv=None) -> int:
     a.add_argument("--force", action="store_true", help="overwrite detected keys that are already set")
     a.add_argument("--chain", action="store_true", help="keep an existing pre-push hook")
     a.add_argument("--no-prepush", dest="prepush", action="store_false")
+    a.add_argument("--private", action="store_true",
+                   help="hide .keel/ via .git/info/exclude: no Keel file shows up for teammates")
     a.set_defaults(fn=init_cmd)
     a = sub.add_parser("state", help="repo state as JSON (used by /keel:go)")
     a.set_defaults(fn=lambda a: print(json.dumps(

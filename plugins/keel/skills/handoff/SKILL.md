@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Compress the current session into a handoff note another session (or you tomorrow) can resume from cold. Use when context is getting long, before /clear or compaction, at the end of a work day, or when the user says "handoff", "bàn giao", "tóm tắt để làm tiếp".
+description: Write a handoff note a fresh session can resume from. Use when context is long, before /clear, at day end, or for "handoff", "bàn giao", "tóm tắt để làm tiếp".
 ---
 
 # Handoff — leave a note a stranger could resume from

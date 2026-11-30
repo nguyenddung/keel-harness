@@ -1,6 +1,6 @@
 ---
 name: review
-description: Proof-carrying code review of the current branch or a given diff before shipping — Spec lens (does it do what the plan/issue asked, nothing more) and Standards lens (correctness, tests, security, repo conventions) run in parallel, then every behavioural finding must be proven by a failing test (bug-prover) and the changed lines are mutation-tested. Use when the user says "review", "code review", "soát code", before /keel:ship, or to review someone's MR. Reports only verified findings, ranked by severity.
+description: Proof-carrying review of a branch or MR — spec and standards reviewers in parallel, behavioural findings proven by failing tests, changed lines mutation-tested. Use for "review", "code review", "soát code", before /keel:ship.
 ---
 
 # Review — two lenses, then proof

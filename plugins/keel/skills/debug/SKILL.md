@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Systematic root-cause debugging for any bug, failing test, crash, wrong output, flaky behaviour or production error — before proposing a fix. Use when the user reports an error, pastes a traceback or log, says "lỗi", "bug", "không chạy", "debug", or when a test fails unexpectedly. Reproduce, minimise, hypothesise, instrument, then fix at the root with a regression test.
+description: Find the root cause before fixing any bug, traceback, crash, wrong output, flaky or failing test. Use when the user reports an error or says "lỗi", "bug", "không chạy", "debug".
 ---
 
 # Debug — find the cause before touching the fix

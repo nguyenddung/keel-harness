@@ -1,6 +1,6 @@
 ---
 name: go
-description: One entry point for any coding request — reads the repo's Keel state, picks the lightest path that fits (answer, fix, debug, explore, or plan → cook → test → review → ship) and runs it end to end, stopping only where the user must decide. Use when the user types /keel:go, says "làm đi", "xử lý giúp", "tiếp theo là gì", "what next", or gives a task without naming a Keel skill. With no request, says what the next step is.
+description: One entry point for any coding request — reads Keel state, picks the lightest path (answer, fix, debug, explore, or plan → cook → test → review → ship) and drives it. Use for /keel:go, "làm đi", "xử lý giúp", "tiếp theo là gì", "what next".
 argument-hint: "<yêu cầu>  ·  để trống = bước tiếp theo là gì"
 ---
 

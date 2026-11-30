@@ -48,6 +48,13 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 0.8.0 (bớt cản Claude):**
+- **Ít chặn nhầm:** thân heredoc (`cat > f <<EOF`, `python3 - <<EOF`, `git commit -F - <<EOF`) và chuỗi trong nháy đơn là dữ liệu, không còn bị đọc như lệnh. Heredoc đưa vào shell (`bash <<EOF`, `… | sh`) vẫn bị soi.
+- **Không hỏng lặng lẽ:** hook lỗi thì vẫn cho phiên chạy tiếp, nhưng lỗi được ghi lại. Đầu phiên và `keel doctor` sẽ báo khi có lỗi trong 24h.
+- **`keel init --private`:** `.keel/` nằm trong `.git/info/exclude`, đồng nghiệp không thấy file nào của Keel.
+- **`verify_on_stop: "notify"`:** chỉ báo cho bạn, không bắt Claude làm thêm lượt (không tốn token).
+- **Ít token cố định hơn khoảng 38%:** mô tả skill và agent gọn lại (khoảng 2.075 → 1.286 token).
+
 **Mới ở 0.7.0:**
 - **verify-on-stop:** Claude sửa code rồi định dừng mà chưa chạy test thì bị nhắc đúng một lần, kèm cảnh báo nếu test vừa bị skip/xfail/`.only` hoặc bị xoá.
 - **Chặn secret:** commit/push có private key, token AWS/GitHub/GitLab/Slack/Anthropic/OpenAI/Google/Stripe bị chặn, ở cả hook Claude lẫn git pre-push.

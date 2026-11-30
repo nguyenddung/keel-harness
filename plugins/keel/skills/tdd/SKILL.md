@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Red-green-refactor discipline for writing or changing code. Use whenever implementing a feature or bugfix that can be tested — during /keel:cook and /keel:fix, or when the user mentions TDD, "viết test trước", unit tests. Covers how to write a test that fails for the right reason, minimal implementation, and test anti-patterns to avoid.
+description: Red-green-refactor rules — a test that fails for the right reason, minimal code, test anti-patterns. Use whenever implementing a testable change, or for "TDD", "viết test trước".
 ---
 
 # TDD — red, green, refactor, one vertical slice at a time

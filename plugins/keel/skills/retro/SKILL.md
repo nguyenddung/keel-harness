@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Short retrospective after a task or session — what slowed the work down, and concrete improvements to the environment (CLAUDE.md, Keel config, skills, scripts, tests, permissions). Use when the user says "retro", "rút kinh nghiệm", "nhìn lại", at the end of a plan, or after a painful debugging session. Reads the Keel audit log for facts.
+description: Retrospective from the Keel audit log — what slowed the work and concrete fixes to CLAUDE.md, config, skills, permissions. Use for "retro", "rút kinh nghiệm", "nhìn lại", or after a plan or painful debugging.
 ---
 
 # Retro — improve the environment, not just the code

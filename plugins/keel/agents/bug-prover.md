@@ -1,6 +1,6 @@
 ---
 name: bug-prover
-description: Turns suspected bugs into proof — writes one small failing test per finding in .keel/proofs/ and runs it against the current code. A finding counts only if its proof fails for the stated reason. Use from /keel:review after the reviewers report, or on any "I think this is a bug" claim.
+description: Proves or disproves suspected bugs — writes one failing test per finding in .keel/proofs/ and runs it. Use from /keel:review or on any "I think this is a bug" claim.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: inherit
 ---

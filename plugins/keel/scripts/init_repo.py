@@ -108,7 +108,43 @@ def plan_config(root: Path, found: dict, force: bool) -> tuple[dict, dict]:
     return current, changes
 
 
-def init(root: Path, cli_path: str, dry_run: bool, force: bool, chain: bool, prepush: bool) -> int:
+EXCLUDE_LINE = "/.keel/"
+
+
+def _exclude_file(root: Path) -> Path | None:
+    common = kl.git(["rev-parse", "--git-common-dir"], root)
+    if not common:
+        return None
+    base = Path(common)
+    return (base if base.is_absolute() else root / base) / "info" / "exclude"
+
+
+def is_private(root: Path) -> bool:
+    """True when .keel/ is hidden by this clone's .git/info/exclude (private mode)."""
+    f = _exclude_file(root)
+    try:
+        return f is not None and EXCLUDE_LINE in f.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+
+
+def make_private(root: Path) -> str:
+    """Hide .keel/ from git in this clone only: nothing is written to tracked files."""
+    f = _exclude_file(root)
+    if f is None:
+        return "không tìm thấy thư mục .git"
+    if is_private(root):
+        return f"đã private ({f})"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    text = f.read_text(encoding="utf-8") if f.exists() else ""
+    f.write_text(text + ("" if not text or text.endswith("\n") else "\n")
+                 + "# Keel private mode: plans, evidence and notes stay on this machine\n"
+                 + EXCLUDE_LINE + "\n", encoding="utf-8")
+    return f"đã thêm {EXCLUDE_LINE} vào {f}"
+
+
+def init(root: Path, cli_path: str, dry_run: bool, force: bool, chain: bool, prepush: bool,
+         private: bool = False) -> int:
     import prepush as pp
     found = detect(root)
     current, changes = plan_config(root, found, force)
@@ -131,6 +167,8 @@ def init(root: Path, cli_path: str, dry_run: bool, force: bool, chain: bool, pre
         print("\n(--dry-run: chưa ghi gì)")
         return 0
 
+    if private:
+        print("✔ private: " + make_private(root))
     kl.ensure_keel_dir(root)
     for k, v in changes.items():
         kl.write_config_value(cfg_path, k, v)
@@ -167,6 +205,7 @@ def state(root: Path | None) -> dict:
         "plans": [{"dir": d, "status": s} for d, s in kl.active_plans(root)],
         "test_command": cfg.get("test_command"),
         "initialised": kl.project_config_path(root).exists(),
+        "private": is_private(root),
         "prepush": pp.status(root),
         "switches": {"guard": cfg.get("guard", {}).get("enabled", True),
                      "audit": cfg.get("audit", {}).get("enabled", True),

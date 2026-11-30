@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Explore and compare 2–4 design approaches before committing to one. Use when the goal is clear but HOW to build it is open (architecture choice, library choice, data model, migration strategy), or when the user asks for options, trade-offs, "phương án", "so sánh cách làm". Produces a short decision record, not code.
+description: Compare 2–4 design approaches and record a decision before building. Use when HOW to build is open (architecture, library, data model, migration) or the user asks for "phương án", "so sánh cách làm", trade-offs.
 ---
 
 # Brainstorm — choose the approach deliberately

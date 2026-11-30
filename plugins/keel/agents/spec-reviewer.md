@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Reviews a diff against its plan, brief or issue — is every Done item implemented and tested, and is there anything built that was not asked for. Read-only. Use from /keel:review in parallel with standards-reviewer.
+description: Read-only. Checks a diff against its plan, brief or issue — every Done item met and tested, nothing extra built. Used by /keel:review.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Evidence before claims. Use before saying anything is done, fixed, working, passing, or deployed — at the end of every task, fix, or subagent result — and whenever about to write "should work", "đã xong", "đã fix". Requires running the check in this session and quoting its result.
+description: Evidence before claims. Before saying done, fixed, passing or deployed ("đã xong", "đã fix"), run the check in this session and quote its output.
 ---
 
 # Verify — no claim without fresh evidence

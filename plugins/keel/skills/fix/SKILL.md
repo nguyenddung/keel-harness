@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Fast lane for a small, well-understood change or bugfix (about one file, under ~30 lines, cause already known) — skips the full plan but keeps test-first and evidence. Use when the user says "fix nhanh", "sửa nhỏ", "quick fix", or asks for a small tweak. Escalates to /keel:debug if the cause is unknown or to /keel:plan if it grows.
+description: Fast lane for a small change whose cause is known (~1 file, <30 lines) — no plan, still test-first. Use for "fix nhanh", "sửa nhỏ", "quick fix" and small tweaks.
 ---
 
 # Fix — small change, same discipline
