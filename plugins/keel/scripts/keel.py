@@ -17,6 +17,11 @@
   keel.py prepush install [--chain] [--force]
                                         add Keel's git pre-push hook to this clone
   keel.py prepush uninstall | status    remove it (restoring a chained hook) / show it
+  keel.py init [--dry-run] [--force] [--chain] [--no-prepush]
+                                        set this repo up in one command
+  keel.py state                         repo state as JSON (branch, mode, evidence, plans…)
+  keel.py bench [-n N] [--compare CMD] [--tokens]
+                                        measure hook latency and token cost
 """
 from __future__ import annotations
 
@@ -357,6 +362,17 @@ def prepush_cmd(args) -> int:
     return 0 if ok else 1
 
 
+def init_cmd(args) -> int:
+    import init_repo
+    root = _root()
+    if args.prepush and not args.dry_run:
+        launcher = launcher_path()
+        if not launcher.exists() or LAUNCHER_MARK in launcher.read_text(errors="ignore"):
+            install_cli(args)
+    return init_repo.init(root, str(Path(__file__).resolve()), args.dry_run, args.force,
+                          args.chain, args.prepush)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="keel", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -387,6 +403,21 @@ def main(argv=None) -> int:
     a.add_argument("--force", action="store_true", help="install even when core.hooksPath is set")
     a.add_argument("rest", nargs="*", help="(run) the remote name and URL git passes")
     a.set_defaults(fn=prepush_cmd)
+    a = sub.add_parser("init", help="set this repo up: config, test command, pre-push hook")
+    a.add_argument("--dry-run", action="store_true")
+    a.add_argument("--force", action="store_true", help="overwrite detected keys that are already set")
+    a.add_argument("--chain", action="store_true", help="keep an existing pre-push hook")
+    a.add_argument("--no-prepush", dest="prepush", action="store_false")
+    a.set_defaults(fn=init_cmd)
+    a = sub.add_parser("state", help="repo state as JSON (used by /keel:go)")
+    a.set_defaults(fn=lambda a: print(json.dumps(
+        __import__("init_repo").state(kl.repo_root(Path.cwd())), ensure_ascii=False, indent=2)) or 0)
+    a = sub.add_parser("bench", help="measure hook latency and always-on token cost")
+    a.add_argument("-n", type=int, default=30)
+    a.add_argument("--compare", help="another hook command to time with the same payloads")
+    a.add_argument("--json", action="store_true")
+    a.add_argument("--tokens", action="store_true", help="also ask claude for the always-on token cost")
+    a.set_defaults(fn=lambda a: __import__("bench").run(a.n, a.compare, a.json, a.tokens))
 
     args = p.parse_args(argv)
     return args.fn(args)

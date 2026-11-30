@@ -4,15 +4,14 @@ Standard library only, so the plugin runs on any Python >= 3.9 without pip.
 """
 from __future__ import annotations
 
-import fnmatch
+# Hooks start a fresh interpreter on every tool call, so imports are the main cost:
+# keep this module light (no subprocess/typing/fnmatch at import time).
 import json
 import os
-import subprocess
 import time
 from pathlib import Path
-from typing import Any, Optional
 
-DEFAULT_CONFIG: dict[str, Any] = {
+DEFAULT_CONFIG: "dict" = {
     # Master switch: false turns every Keel hook into a no-op (skills still work).
     "enabled": True,
     # Safety guard: refuses dangerous Bash commands and warns on risky ones.
@@ -23,6 +22,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # "block": the same check refuses the action. Dangerous commands are always refused.
     "gate_mode": "warn",
     "protected_branches": ["main", "master", "develop", "production", "release/*"],
+    # Per-branch gate mode, first matching pattern wins (overrides gate_mode).
+    # Exploration branches are free: no process gates (the guard still applies).
+    "branch_modes": {"spike/*": "off", "explore/*": "off", "experiment/*": "off"},
     "audit": {"enabled": True, "log_commands": False},
     "language": "vi",
     "test_command": None,
@@ -63,7 +65,8 @@ def state_dir() -> Path:
     return Path(base) / "keel"
 
 
-def git(args: list[str], cwd: Path | str, timeout: float = 5.0) -> Optional[str]:
+def git(args: list[str], cwd: Path | str, timeout: float = 5.0) -> str | None:
+    import subprocess
     try:
         proc = subprocess.run(
             ["git", *args], cwd=str(cwd), capture_output=True, text=True, timeout=timeout
@@ -75,12 +78,52 @@ def git(args: list[str], cwd: Path | str, timeout: float = 5.0) -> Optional[str]
     return proc.stdout.strip()
 
 
-def repo_root(cwd: Path | str) -> Optional[Path]:
-    out = git(["rev-parse", "--show-toplevel"], cwd)
-    return Path(out) if out else None
+def _find_dot_git(start: Path) -> Path | None:
+    """Walk up from start to the first folder holding .git (dir or worktree file)."""
+    for d in (start, *start.parents):
+        if (d / ".git").exists():
+            return d
+    return None
 
 
-def current_branch(cwd: Path | str) -> Optional[str]:
+def repo_root(cwd: Path | str) -> Path | None:
+    """Top of the work tree. Read from the filesystem (no git process); falls back to
+    git when GIT_DIR / GIT_WORK_TREE redirect the repository."""
+    if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
+        out = git(["rev-parse", "--show-toplevel"], cwd)
+        return Path(out) if out else None
+    try:
+        return _find_dot_git(Path(cwd).resolve())
+    except OSError:
+        return None
+
+
+def _git_dir(root: Path) -> Path | None:
+    dot = root / ".git"
+    if dot.is_dir():
+        return dot
+    try:  # worktree or submodule: ".git" is a file "gitdir: <path>"
+        text = dot.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if text.startswith("gitdir:"):
+        p = Path(text[len("gitdir:"):].strip())
+        return p if p.is_absolute() else (root / p).resolve()
+    return None
+
+
+def current_branch(cwd: Path | str) -> str | None:
+    root = repo_root(cwd)
+    gdir = _git_dir(root) if root else None
+    if gdir:
+        try:
+            head = (gdir / "HEAD").read_text(encoding="utf-8").strip()
+        except OSError:
+            head = ""
+        if head.startswith("ref: refs/heads/"):
+            return head[len("ref: refs/heads/"):]
+        if head:
+            return None  # detached HEAD
     out = git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd)
     return out or None
 
@@ -110,7 +153,27 @@ def load_config(project_root: Optional[Path]) -> dict:
     env_mode = os.environ.get("KEEL_GATE_MODE")
     if env_mode in ("warn", "block", "off"):
         cfg["gate_mode"] = env_mode
+        cfg["_gate_from_env"] = True
     return cfg
+
+
+GATE_MODES = ("warn", "block", "off")
+
+
+def gate_mode_for(cfg: dict, branch: str | None) -> tuple[str, str]:
+    """Effective gate mode for a branch and where it came from.
+
+    Precedence: KEEL_GATE_MODE env > first matching branch_modes pattern > gate_mode.
+    """
+    if cfg.get("_gate_from_env"):
+        return cfg["gate_mode"], "env KEEL_GATE_MODE"
+    if branch:
+        from fnmatch import fnmatchcase
+        for pattern, mode in (cfg.get("branch_modes") or {}).items():
+            if mode in GATE_MODES and fnmatchcase(branch, pattern):
+                return mode, f"branch_modes['{pattern}']"
+    mode = cfg.get("gate_mode", "warn")
+    return (mode if mode in GATE_MODES else "warn"), "gate_mode"
 
 
 def project_config_path(project_root: Path) -> Path:
@@ -135,7 +198,8 @@ def write_config_value(path: Path, dotted_key: str, value: Any) -> dict:
 def is_protected(branch: Optional[str], patterns: list[str]) -> bool:
     if not branch:
         return False
-    return any(fnmatch.fnmatchcase(branch, pat) for pat in patterns)
+    from fnmatch import fnmatchcase
+    return any(fnmatchcase(branch, pat) for pat in patterns)
 
 
 KEEL_GITIGNORE = (

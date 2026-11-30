@@ -12,9 +12,7 @@ and reads each piece with shlex; it does not look inside $(...), eval or scripts
 from __future__ import annotations
 
 import shlex
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
 
 DENY, GATE, WARN = "deny", "gate", "warn"
 SELF_DISABLE_RULE = "keel-self-disable"
@@ -27,17 +25,32 @@ SYSTEM_DIRS = {"/etc", "/usr", "/bin", "/sbin", "/boot", "/var", "/lib", "/lib64
                "/opt", "/root", "/home", "/srv", "/sys", "/proc", "/dev"}
 
 
-@dataclass
+# Plain classes instead of dataclasses: importing dataclasses costs ~9 ms per hook call.
 class Finding:
-    level: str
-    rule: str
-    message: str
+    __slots__ = ("level", "rule", "message")
+
+    def __init__(self, level: str, rule: str, message: str):
+        self.level, self.rule, self.message = level, rule, message
+
+    def __eq__(self, other):
+        return isinstance(other, Finding) and \
+            (self.level, self.rule, self.message) == (other.level, other.rule, other.message)
+
+    def __hash__(self):
+        return hash((self.level, self.rule, self.message))
+
+    def __repr__(self):
+        return f"Finding({self.level!r}, {self.rule!r}, {self.message!r})"
 
 
-@dataclass
 class Context:
-    branch: Optional[str]
-    is_protected: Callable[[Optional[str]], bool]
+    __slots__ = ("branch", "is_protected")
+
+    def __init__(self, branch, is_protected):
+        self.branch, self.is_protected = branch, is_protected
+
+
+from fastpath import TRIGGER_WORDS, might_match  # noqa: E402,F401  (re-export)
 
 
 def split_segments(command: str) -> list[list[str]]:

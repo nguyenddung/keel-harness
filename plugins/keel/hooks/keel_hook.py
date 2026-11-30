@@ -7,14 +7,24 @@ lock a session. Dangerous commands are refused through a deny decision, not a cr
 """
 from __future__ import annotations
 
-import json
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+# Speed matters: Claude Code starts this script for every tool call. Only `sys` and
+# `os` (already loaded by the interpreter) are imported up front; json, pathlib,
+# the rules and the library load lazily, after the import-free fast path in main().
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 
-import guard_rules as gr  # noqa: E402
-import keel_lib as kl  # noqa: E402
+json = gr = kl = Path = None  # filled by _load()
+
+
+def _load() -> None:
+    global json, gr, kl, Path
+    import json as _json
+    from pathlib import Path as _Path
+    import guard_rules as _gr
+    import keel_lib as _kl
+    json, gr, kl, Path = _json, _gr, _kl, _Path
 
 
 def _emit(obj: dict) -> None:
@@ -53,6 +63,7 @@ def pre_bash(payload: dict) -> int:
     ctx = gr.Context(branch=branch, is_protected=lambda b: kl.is_protected(b, patterns))
 
     findings = gr.analyze(command, ctx)
+    mode, mode_src = kl.gate_mode_for(cfg, branch)
     # Claude may never switch Keel's oversight off by itself: that rule holds even
     # when the master switch or the guard is off.
     self_protect = [f for f in findings if f.rule == gr.SELF_DISABLE_RULE]
@@ -61,14 +72,12 @@ def pre_bash(payload: dict) -> int:
     elif not cfg.get("guard", {}).get("enabled", True):
         findings = [f for f in findings if f.level == gr.GATE or f in self_protect]
 
-    if root and cfg.get("enabled", True) and cfg.get("gate_mode") != "off" \
+    if root and cfg.get("enabled", True) and mode != "off" \
             and gr.is_ship_command(findings, command):
         ok, msg = kl.evidence_verdict(root)
         if not ok:
             findings.append(gr.Finding(gr.GATE, "ship-without-evidence", f"Keel ship gate: {msg}."))
     findings = [f for f in findings if f.message]  # drop internal markers
-
-    mode = cfg.get("gate_mode", "warn")
     deny = [f for f in findings if f.level == gr.DENY or (f.level == gr.GATE and mode == "block")]
     soft = [f for f in findings if f not in deny and not (f.level == gr.GATE and mode == "off")]
 
@@ -86,7 +95,7 @@ def pre_bash(payload: dict) -> int:
     if soft:
         text = "[keel] " + " | ".join(f.message for f in soft)
         if any(f.level == gr.GATE for f in soft):
-            text += " (gate_mode=warn: vẫn cho chạy)"
+            text += f" (gate {mode} theo {mode_src}: vẫn cho chạy)"
         _emit({"systemMessage": text,
                "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}})
     return 0
@@ -159,22 +168,32 @@ def session_start(payload: dict) -> int:
     if not cfg.get("enabled", True) or not cfg.get("session_context", True):
         return 0
     lines = [
-        "Keel harness is active. Workflow: /keel:grill (align) → /keel:plan → /keel:cook (TDD) "
-        "→ /keel:test (records evidence) → /keel:review → /keel:ship. Small fixes: /keel:fix.",
+        "Keel harness is active. One entry point: /keel:go <request> picks the path "
+        "(fix · debug · plan → cook → test → review → ship). Skills are guidance: skip a step "
+        "when it adds nothing, and say why in one line.",
         "Before claiming anything works, run it and show the output (keel:verify).",
     ]
     if cfg.get("language") == "vi":
         lines.append("Reply to the user in Vietnamese unless they write in another language.")
     if root:
         branch = kl.current_branch(root)
+        mode, src = kl.gate_mode_for(cfg, branch)
         ok, msg = kl.evidence_verdict(root)
         lines.append(f"Repo: {root.name} · branch: {branch or '(detached)'} · "
                      f"protected: {'yes' if kl.is_protected(branch, cfg['protected_branches']) else 'no'} · "
-                     f"gate_mode: {cfg.get('gate_mode')}")
+                     f"gate_mode: {mode} ({src})")
+        if mode == "off" and src.startswith("branch_modes"):
+            lines.append("Exploration branch: no process gates, plan/TDD optional — prototype freely, "
+                         "keep notes in the plan Log; the safety guard still applies. "
+                         "Move kept work to a feat/* branch with tests before shipping.")
         lines.append(f"Evidence: {'OK - ' if ok else ''}{msg}")
         plans = kl.active_plans(root)
         if plans:
             lines.append("Open plans: " + ", ".join(f"{n} [{s}]" for n, s in plans[:5]))
+        if not kl.project_config_path(root).exists():
+            lines.append("This repo is not set up for Keel yet (no .keel/config.json): when it fits, "
+                         "suggest `keel init` (detects the test command, protected branches, "
+                         "installs the pre-push hook).")
     _emit({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                   "additionalContext": "\n".join(lines)}})
     return 0
@@ -192,6 +211,14 @@ def main(argv: list[str]) -> int:
         return 0
     try:
         raw = sys.stdin.read()
+        # Fast path: answer without importing anything when no rule can fire.
+        if name == "pre-bash":
+            from fastpath import might_match
+            if not might_match(raw):
+                return 0
+        elif name == "pre-edit" and "config.json" not in raw:
+            return 0
+        _load()
         payload = json.loads(raw) if raw.strip() else {}
         return handler(payload)
     except Exception as exc:  # noqa: BLE001 - fail open, never lock the session

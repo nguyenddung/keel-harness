@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.3.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.4.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -77,7 +77,7 @@ claude plugin list                 # thấy keel@keel, enabled
 
 Mở một phiên mới trong một repo git (`cd ~/code/acc-agent-be && claude`), rồi:
 
-- gõ `/keel:` thì danh sách 16 skill hiện ra;
+- gõ `/keel:` thì danh sách 17 skill hiện ra;
 - hỏi Claude "Keel đang báo trạng thái gì?". Claude sẽ đọc được dòng `Keel harness is active…` và `Repo: … · branch: … · gate_mode: warn` mà hook đầu phiên đưa vào.
 
 Kiểm tra môi trường:
@@ -102,8 +102,28 @@ Muốn bật lại: `claude plugin enable hs@hs-local`.
 Skill gọi `python3 …/keel/scripts/keel.py …`. Để Claude không hỏi quyền mỗi lần, thêm vào `permissions.allow` trong `~/.claude/settings.json`:
 
 ```json
-"Bash(python3 */keel/scripts/keel.py *)"
+"Bash(python3 */keel/scripts/keel.py *)",
+"Bash(keel *)"
 ```
+
+### 2.6. Thiết lập từng repo: `keel init`
+
+Một lệnh cho mỗi repo:
+
+```bash
+cd ~/code/acc-agent-be
+keel init --dry-run      # xem trước, chưa ghi gì
+keel init                # ghi .keel/config.json + cài git pre-push hook
+```
+
+`keel init`:
+- **Đoán lệnh test** theo stack: `uv.lock` → `uv run pytest -q`; `poetry.lock` → `poetry run pytest -q`; `package.json` → `pnpm`/`yarn`/`bun`/`npm test` theo lockfile; `go.mod` → `go test ./...`; `Cargo.toml` → `cargo test`; Makefile có target `test` → `make test`. Nó cũng in ra lệnh test mà `.gitlab-ci.yml` đang chạy để bạn đối chiếu.
+- **Thêm nhánh bảo vệ** theo remote: nhánh mặc định của `origin`; `release-*` nếu remote có nhánh dạng `release-…`.
+- **Chỉ ghi khoá còn thiếu.** Giá trị bạn đã đặt được giữ nguyên, trừ khi thêm `--force`.
+- **Cài git pre-push hook** (mục 6.5). Repo đã có hook khác thì dùng `--chain`; không muốn cài hook thì dùng `--no-prepush`.
+- Cài luôn lệnh ngắn `keel` vào `~/.local/bin`.
+
+Repo chưa `init` thì đầu mỗi phiên Claude sẽ gợi ý bạn chạy nó.
 
 ---
 
@@ -153,6 +173,29 @@ Tiện ích:
 Mọi skill gọi được bằng `/keel:<tên>` kèm mô tả, ví dụ `/keel:plan thêm retry cho client OCR`. Bạn cũng có thể **nói bình thường** ("lên plan cho…", "chạy test đi", "tạo MR"); Claude tự nhận ra skill phù hợp qua phần mô tả của nó.
 
 Ba skill **kỷ luật** (`tdd`, `verify`, `debug`) được Claude tự kích hoạt khi phù hợp, bạn hiếm khi phải gọi tay.
+
+### 4.0. `/keel:go`: một lệnh cho mọi việc
+
+Không cần nhớ skill nào. Gõ `/keel:go <yêu cầu>` (hoặc nói "làm đi", "xử lý giúp"):
+
+1. Keel đọc trạng thái repo bằng **một** lệnh (`keel state`): nhánh, chế độ, evidence, plan đang mở, đã `init` chưa.
+2. Chọn **đường nhẹ nhất đủ dùng**, và báo lựa chọn trong một dòng:
+
+   | Dấu hiệu | Đường đi |
+   |---|---|
+   | chỉ hỏi, không cần sửa | trả lời thẳng |
+   | nhánh `spike/*` hoặc bạn nói "thử", "prototype" | **explore**: làm nhanh nhất để trả lời câu hỏi, không plan, test tuỳ chọn |
+   | lỗi chưa rõ nguyên nhân | `debug` → `fix` |
+   | sửa nhỏ, đã rõ | `fix` |
+   | tính năng rõ ràng | `plan` → duyệt → `cook` → `test` → `review` → `ship` |
+   | lớn hoặc mơ hồ | `grill` → (`brainstorm`) → `plan` → … |
+
+3. **Chạy hết chuỗi**, mỗi bước báo một dòng (`✔ T2 xong (3 test pass) → T3`). Việc độc lập thì chạy song song.
+4. **Chỉ dừng ở các điểm bạn phải quyết:** duyệt plan, việc ngoài phạm vi, thao tác phá huỷ hoặc ảnh hưởng chung (push, MR, migration, xoá dữ liệu), lựa chọn có đánh đổi thật sự.
+
+`/keel:go` không kèm yêu cầu thì Keel cho biết **bước tiếp theo** (cook tiếp, chạy test, ship…) và đề nghị làm luôn.
+
+Skill là hướng dẫn chứ không phải luật: Claude được bỏ một bước không đem lại gì cho thay đổi này (ví dụ không cần plan cho 5 dòng sửa), miễn nói lý do trong một dòng. Hai thứ không bao giờ bỏ: kiểm chứng trước khi nói xong, và các điểm dừng của bạn.
 
 ### 4.1. `/keel:grill`: phỏng vấn làm rõ yêu cầu
 
@@ -605,15 +648,36 @@ Lệnh `keel` ngắn được cài vào `~/.local/bin/keel` khi bạn dùng `/ke
 
 **Tắt hẳn cả plugin trong Claude Code:** gõ `/plugin`, chọn keel rồi Disable, hoặc chạy `claude plugin disable keel@keel` (bật lại: `claude plugin enable keel@keel`). Cách này tắt luôn cả skill.
 
+### 8.6. Chế độ theo tên nhánh: tự do khi khám phá, chặt khi phát hành
+
+Không cần bật/tắt gì, chỉ cần đặt tên nhánh:
+
+| Nhánh | Chế độ gate mặc định | Ý nghĩa |
+|---|---|---|
+| `spike/*`, `explore/*`, `experiment/*` | `off` | thử ý tưởng thoải mái: không gate quy trình, không bắt plan hay TDD; Claude được nhắc là đang ở chế độ khám phá |
+| mọi nhánh khác | theo `gate_mode` (mặc định `warn`) | |
+
+Guard (chặn lệnh nguy hiểm) **vẫn chạy** ở mọi nhánh. Ý tưởng đáng giữ thì chuyển sang nhánh `feat/*`, viết test, rồi ship.
+
+Tự thêm hoặc đổi trong `.keel/config.json` hay `~/.config/keel/config.json`:
+
+```json
+{
+  "branch_modes": {
+    "spike/*": "off",
+    "hotfix/*": "block",
+    "release-*": "block"
+  }
+}
+```
+
+**Thứ tự ưu tiên:** biến môi trường `KEEL_GATE_MODE` → mẫu đầu tiên khớp trong `branch_modes` → `gate_mode`. Lệnh `keel state` cho biết chế độ đang áp dụng và lấy từ đâu (`gate_mode_source`).
+
 ---
 
 ## 9. CLI `keel`
 
-Đặt alias cho tiện (thêm vào `~/.bashrc`):
-
-```bash
-alias keel='python3 ~/code/keel/plugins/keel/scripts/keel.py'
-```
+Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/keel:toggle`, hoặc `python3 …/scripts/keel.py install-cli`. Nó luôn trỏ tới bản plugin đang cài.
 
 | Lệnh | Việc |
 |---|---|
@@ -629,6 +693,9 @@ alias keel='python3 ~/code/keel/plugins/keel/scripts/keel.py'
 | `keel toggle <part> [on\|off] [--repo]` · `keel gate <mode>` | bật/tắt (mục 8.5) |
 | `keel prepush install [--chain] [--force]` · `uninstall` · `status` | git pre-push hook (mục 6.5) |
 | `keel install-cli` | cài lệnh `keel` vào `~/.local/bin` |
+| `keel init [--dry-run] [--force] [--chain] [--no-prepush]` | thiết lập repo (mục 2.6) |
+| `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
+| `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
 
 Ví dụ:
 
@@ -638,6 +705,29 @@ keel evidence record -- uv run pytest -q tests/clients
 keel evidence status && git push
 keel audit --days 7 --project acc-agent-be
 ```
+
+### 9.1. Đo hiệu năng: `keel bench`
+
+`keel bench` chạy hook của Keel đúng như Claude Code gọi (mỗi lần một process mới, payload qua stdin) trong một repo tạm, rồi báo độ trễ p50/p95. Dòng `python3 -c pass` là **mức sàn**: thời gian khởi động Python mà hook viết bằng Python nào cũng không thể thấp hơn.
+
+Kết quả trên máy này (40 lần mỗi kịch bản, ms):
+
+| Kịch bản | 0.3.0 | 0.4.0 | Chi phí riêng của Keel (trên mức sàn ~19ms) |
+|---|---|---|---|
+| `ls -la`, `uv run pytest`, `git status` (đa số lệnh) | ~82–85 | ~25 | ~62–65 → **~6** (giảm ~10 lần) |
+| `git push` (ship gate), `rm -rf ~` (bị chặn) | ~84 | ~54 | ~65 → ~35 |
+| Edit file thường | ~72 | ~22 | ~53 → **~3** (giảm ~17 lần) |
+| audit (chạy nền) · session-start | ~77–83 | ~53 | ~60 → ~34 |
+
+Lý do: lệnh Bash không chứa từ khoá nào có luật kiểm tra (`rm`, `git push/commit/reset/…`, `dd`, `curl`, `keel`…) thì hook trả lời ngay mà không cần import gì. `.git/HEAD` được đọc thẳng từ file thay vì gọi `git`. `dataclasses`, `typing`, `subprocess` chỉ được import khi thật sự cần.
+
+So với một hook khác dùng cùng payload:
+
+```bash
+keel bench --compare "python3 /đường/dẫn/hook_khác.py"
+```
+
+`--tokens` đo thêm số token luôn nạp vào mỗi phiên (cần `claude` CLI).
 
 ---
 
@@ -777,7 +867,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
   .claude-plugin/marketplace.json     marketplace "keel"
   plugins/keel/
     .claude-plugin/plugin.json        tên, version
-    skills/<tên>/SKILL.md             16 skill
+    skills/<tên>/SKILL.md             17 skill
     agents/*.md                       3 subagent
     hooks/hooks.json                  đăng ký hook
     hooks/keel_hook.py                pre-bash | audit | session-start
@@ -785,8 +875,11 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/keel_lib.py               config, git, evidence, plan, audit
     scripts/keel.py                   CLI
     scripts/prepush.py                git pre-push hook
+    scripts/fastpath.py               bộ lọc nhanh không import (hook Bash)
+    scripts/init_repo.py              keel init / keel state
+    scripts/bench.py                  keel bench
     templates/plan.md                 template plan
-    tests/test_keel.py                56 test
+    tests/test_keel.py                68 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

@@ -5,7 +5,7 @@ The Claude Code hook only sees commands Claude runs. This git hook runs for any
 checks each branch being pushed:
 
   deny  (always, unless the guard is off): deleting or force-pushing a protected branch
-  gate  (warn or block per gate_mode):      pushing a commit with no passing, clean
+  gate  (warn or block per branch mode):   pushing a commit with no passing, clean
                                             Keel evidence; pushing straight to a
                                             protected branch
   warn:                                      force-pushing any other branch
@@ -43,7 +43,6 @@ def check_updates(root: Path, cfg: dict, lines: list[str]) -> list[tuple[str, st
     out: list[tuple[str, str, str]] = []
     patterns = cfg.get("protected_branches") or []
     guard_on = cfg.get("guard", {}).get("enabled", True)
-    gate_on = cfg.get("gate_mode", "warn") != "off"
     for line in lines:
         parts = line.split()
         if len(parts) != 4:
@@ -54,6 +53,9 @@ def check_updates(root: Path, cfg: dict, lines: list[str]) -> list[tuple[str, st
         branch = remote_ref[len("refs/heads/"):]
         protected = kl.is_protected(branch, patterns)
         short = local_sha[:8]
+        mode, _src = kl.gate_mode_for(cfg, branch)  # spike/* etc. may be "off"
+        gate_on = mode != "off"
+        gate_level = "deny" if mode == "block" else "gate"
 
         if local_sha == ZERO:
             if protected and guard_on:
@@ -72,10 +74,10 @@ def check_updates(root: Path, cfg: dict, lines: list[str]) -> list[tuple[str, st
             out.append(("warn", "prepush-force",
                         f"'{branch}' bị ghi đè lịch sử (không fast-forward)"))
         if protected and gate_on:
-            out.append(("gate", "prepush-protected",
+            out.append((gate_level, "prepush-protected",
                         f"push thẳng lên nhánh được bảo vệ '{branch}'; nên mở MR/PR"))
         if gate_on and kl.evidence_for_sha(root, local_sha) is None:
-            out.append(("gate", "prepush-no-evidence",
+            out.append((gate_level, "prepush-no-evidence",
                         f"'{branch}' @ {short} chưa có evidence test pass (chạy /keel:test "
                         f"hoặc: keel evidence record -- <lệnh test>)"))
     return out
@@ -92,8 +94,7 @@ def run(argv: list[str], stdin_text: str) -> int:
             return 0
         lines = [ln for ln in stdin_text.splitlines() if ln.strip()]
         problems = check_updates(root, cfg, lines)
-        mode = cfg.get("gate_mode", "warn")
-        blocking = [p for p in problems if p[0] == "deny" or (p[0] == "gate" and mode == "block")]
+        blocking = [p for p in problems if p[0] == "deny"]
         remote = argv[0] if argv else "?"
         for level, rule, _msg in problems:
             kl.audit_write({"event": "prepush", "cwd": str(root), "remote": remote, "rule": rule,
@@ -107,9 +108,9 @@ def run(argv: list[str], stdin_text: str) -> int:
             mark = "✘" if (level, _rule, msg) in blocking else "!"
             sys.stderr.write(f"  {mark} {msg}\n")
         if blocking:
-            sys.stderr.write("  (gate_mode=%s; bỏ qua một lần: git push --no-verify)\n" % mode)
+            sys.stderr.write("  (bỏ qua một lần: git push --no-verify)\n")
             return 1
-        sys.stderr.write("  (gate_mode=warn: vẫn push)\n")
+        sys.stderr.write("  (chế độ warn: vẫn push)\n")
         return 0
     except Exception as exc:  # noqa: BLE001 - never break a push because of a Keel bug
         sys.stderr.write(f"[keel pre-push] lỗi nội bộ, bỏ qua: {exc}\n")

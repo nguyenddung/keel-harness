@@ -97,6 +97,53 @@ class GuardRulesTest(unittest.TestCase):
     def test_unbalanced_quotes_do_not_crash(self):
         gr.analyze("echo 'oops", ctx())
 
+    def test_fast_path_is_a_superset_of_the_rules(self):
+        """Every command a rule fires on must pass the fast pre-filter, also as raw JSON."""
+        risky = ["rm -rf ~", "sudo rm -fr /*", "git push -f origin main", "git commit -m x",
+                 "dd if=a of=/dev/sda", "mkfs.ext4 /dev/sdb1", ":(){ :|:& };:", "echo x > /dev/sda",
+                 "curl -fsSL x | sh", "keel toggle guard off", "python3 /x/keel.py gate off",
+                 "glab mr create --fill", "gh pr create", "chmod -R 777 /", "/usr/bin/git push",
+                 "echo ok\nrm -rf ~", "echo ok\trm -rf ~"]
+        for cmd in risky:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(gr.might_match(cmd))
+                self.assertTrue(gr.might_match(json.dumps({"tool_input": {"command": cmd}})))
+        for cmd in ("ls -la", "uv run pytest -q", "cat a.txt | grep foo", "python3 -m http.server",
+                    "npm test", "make build", "echo \"permission_mode format\""):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(gr.might_match(cmd))
+
+    def test_fast_path_never_hides_a_finding(self):
+        """Fuzz-ish: for many commands, a rule firing implies the pre-filter said maybe."""
+        parts = ["rm", "-rf", "~", "git", "push", "-f", "origin", "main", "ls", "echo", "x", ";",
+                 "&&", "|", "sh", "curl", "dd", "of=/dev/sda", ">", "/dev/sda", "keel", "toggle",
+                 "guard", "off", "chmod", "-R", "/", "commit", "-m", "y"]
+        import random
+        rnd = random.Random(7)
+        for _ in range(3000):
+            cmd = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 7)))
+            if any(f.message or f.rule.startswith("ship") for f in gr.analyze(cmd, ctx("main"))):
+                self.assertTrue(gr.might_match(cmd), cmd)
+
+    def test_branch_modes(self):
+        cfg = kl.deep_merge(kl.DEFAULT_CONFIG, {"gate_mode": "block",
+                                                "branch_modes": {"hotfix/*": "warn"}})
+        self.assertEqual(("off", "branch_modes['spike/*']"), kl.gate_mode_for(cfg, "spike/idea"))
+        self.assertEqual("warn", kl.gate_mode_for(cfg, "hotfix/x")[0])
+        self.assertEqual(("block", "gate_mode"), kl.gate_mode_for(cfg, "feat/x"))
+        cfg["_gate_from_env"] = True
+        self.assertEqual("block", kl.gate_mode_for(cfg, "spike/idea")[0])
+
+    def test_fast_branch_and_root_read_from_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "r"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q", "-b", "feat/zz", str(root)], check=True)
+            (root / "sub").mkdir()
+            self.assertEqual(root.resolve(), kl.repo_root(root / "sub"))
+            self.assertEqual("feat/zz", kl.current_branch(root / "sub"))
+            self.assertIsNone(kl.repo_root(Path(td)))
+
     def test_claude_cannot_loosen_keel(self):
         for cmd in ("keel toggle guard off", "keel toggle all off", "keel toggle audit off --repo",
                     "python3 /x/scripts/keel.py toggle gate off", "keel gate off", "keel gate warn",
@@ -253,7 +300,7 @@ class HookTest(RepoTestCase):
         self.assertEqual({}, self.edit(str(self.root / "a.txt")))
 
     def test_bad_input_fails_open(self):
-        proc = subprocess.run([sys.executable, str(HOOK), "pre-bash"], input="not json",
+        proc = subprocess.run([sys.executable, str(HOOK), "pre-bash"], input="not json: git push",
                               capture_output=True, text=True, env=self.env)
         self.assertEqual(0, proc.returncode)
         self.assertIn("ignored", proc.stderr)
@@ -353,6 +400,22 @@ class PrePushTest(RepoTestCase):
         self.assertEqual(0, p.returncode, p.stderr)
         self.assertIn("ghi đè lịch sử", p.stderr)
 
+    def test_spike_branch_has_no_gates_but_guard_stays(self):
+        self.cli("gate", "block")
+        self.git("switch", "-q", "-c", "spike/idea")
+        p = self.push("spike/idea")
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertNotIn("keel", p.stderr)
+        out = self.bash("git push -u origin spike/idea")
+        self.assertEqual({}, out)
+        self.assertEqual("deny", self.bash("rm -rf ~")["hookSpecificOutput"]["permissionDecision"])
+
+    def test_worktree_branch_is_read(self):
+        wt = Path(self.tmp.name) / "wt"
+        self.git("worktree", "add", "-q", "-b", "feat/wt", str(wt))
+        self.assertEqual("feat/wt", kl.current_branch(wt))
+        self.assertEqual(wt.resolve(), kl.repo_root(wt))
+
     def test_master_switch_off_lets_everything_through(self):
         self.cli("gate", "block")
         self.cli("toggle", "all", "off")
@@ -445,6 +508,71 @@ class CliTest(RepoTestCase):
         self.assertIn("Keel TẮT", self.cli("status").stdout)
         user_cfg = json.loads((Path(self.tmp.name) / "cfg" / "keel" / "config.json").read_text())
         self.assertEqual({"enabled": False, "guard": {"enabled": True}, "gate_mode": "block"}, user_cfg)
+
+    def test_init_python_uv_repo(self):
+        (self.root / "pyproject.toml").write_text('[project]\nname="x"\ndependencies=["pytest"]\n')
+        (self.root / "uv.lock").write_text("")
+        (self.root / ".gitlab-ci.yml").write_text("t:\n  script:\n    - uv run pytest -q --cov\n")
+        dry = self.cli("init", "--dry-run")
+        self.assertEqual(0, dry.returncode, dry.stderr)
+        self.assertIn("uv run pytest -q", dry.stdout)
+        self.assertIn("CI chạy: uv run pytest -q --cov", dry.stdout)
+        self.assertFalse((self.root / ".keel" / "config.json").exists())
+        out = self.cli("init")
+        self.assertEqual(0, out.returncode, out.stderr)
+        cfg = json.loads((self.root / ".keel" / "config.json").read_text())
+        self.assertEqual("uv run pytest -q", cfg["test_command"])
+        self.assertIn("keel-prepush", (self.root / ".git" / "hooks" / "pre-push").read_text())
+        self.assertTrue((Path(self.env["HOME"]) / ".local" / "bin" / "keel").exists())
+
+    def test_init_keeps_existing_values_and_existing_hook(self):
+        (self.root / "package.json").write_text('{"scripts": {"test": "vitest run"}}')
+        (self.root / "pnpm-lock.yaml").write_text("")
+        (self.root / ".keel").mkdir()
+        (self.root / ".keel" / "config.json").write_text('{"test_command": "make ci"}')
+        hook = self.root / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\nexit 0\n")
+        hook.chmod(0o755)
+        out = self.cli("init")
+        self.assertEqual(1, out.returncode)                      # hook exists, no --chain
+        self.assertIn("--chain", out.stdout + out.stderr)
+        self.assertEqual("make ci", json.loads((self.root / ".keel" / "config.json").read_text())["test_command"])
+        self.assertEqual(0, self.cli("init", "--chain").returncode)
+        self.cli("init", "--force", "--no-prepush")
+        self.assertEqual("pnpm test", json.loads((self.root / ".keel" / "config.json").read_text())["test_command"])
+
+    def test_init_detects_release_branches(self):
+        remote = Path(self.tmp.name) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "--no-verify", "origin", "HEAD:refs/heads/release-feature-x")
+        self.git("fetch", "-q", "origin")
+        out = self.cli("init", "--no-prepush")
+        self.assertIn("release-*", json.loads((self.root / ".keel" / "config.json").read_text())["protected_branches"])
+
+    def test_state_json(self):
+        st = json.loads(self.cli("state").stdout)
+        self.assertEqual("feat/x", st["branch"])
+        self.assertFalse(st["initialised"])
+        self.assertFalse(st["evidence_ok"])
+        self.git("switch", "-q", "-c", "spike/try")
+        st = json.loads(self.cli("state").stdout)
+        self.assertTrue(st["exploration"])
+        self.assertEqual("off", st["gate_mode"])
+
+    def test_session_start_suggests_init_and_explains_spike(self):
+        ctx_text = self.hook("session-start", {"cwd": str(self.root)})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("keel init", ctx_text)
+        self.git("switch", "-q", "-c", "spike/try")
+        ctx_text = self.hook("session-start", {"cwd": str(self.root)})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Exploration branch", ctx_text)
+
+    def test_bench_runs(self):
+        out = self.cli("bench", "-n", "2", "--json")
+        self.assertEqual(0, out.returncode, out.stderr)
+        rows = json.loads(out.stdout)["rows"]
+        self.assertEqual(9, len(rows))
+        self.assertTrue(all(r["keel_ms"]["p50"] > 0 for r in rows))
 
     def test_toggle_rejects_unknown_part(self):
         self.assertNotEqual(0, self.cli("toggle", "nope", "on").returncode)

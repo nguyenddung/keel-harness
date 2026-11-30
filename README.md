@@ -28,6 +28,17 @@ Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/kee
 
 Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
 
+## Bắt đầu nhanh
+
+```bash
+cd ~/code/<repo> && keel init     # một lần cho mỗi repo: lệnh test, nhánh bảo vệ, pre-push hook
+claude
+> /keel:go thêm retry cho client OCR   # Keel tự chọn đường đi và chạy hết chuỗi
+> /keel:go                             # "bước tiếp theo là gì?"
+```
+
+Nhánh `spike/*`, `explore/*` hay `experiment/*` là **chế độ khám phá**: không gate, không bắt plan hay TDD; guard vẫn chạy. Hook đi đường nhanh: phần lớn lệnh Bash chỉ tốn khoảng **6ms** trên thời gian khởi động Python (0.3.0 tốn khoảng 65ms); đo bằng `keel bench`.
+
 ## Quy trình
 
 | Bước | Skill | Kết quả |
@@ -141,7 +152,7 @@ Cấu trúc:
 .claude-plugin/marketplace.json
 plugins/keel/
   .claude-plugin/plugin.json
-  skills/<tên>/SKILL.md      16 skill
+  skills/<tên>/SKILL.md      17 skill
   agents/*.md                implementer, spec-reviewer, standards-reviewer
   hooks/hooks.json           đăng ký hook
   hooks/keel_hook.py         entry point: pre-bash | audit | session-start
@@ -149,6 +160,9 @@ plugins/keel/
   scripts/keel_lib.py        config, git, evidence, plan, audit
   scripts/keel.py            CLI
   scripts/prepush.py         git pre-push hook
+  scripts/fastpath.py        bộ lọc nhanh không import
+  scripts/init_repo.py       keel init / keel state
+  scripts/bench.py           keel bench
   templates/plan.md
   tests/test_keel.py
 ```

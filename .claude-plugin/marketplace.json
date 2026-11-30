@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Keel — a personal SDLC harness for Claude Code: plan → cook → test → ship, with safety hooks and an audit log.",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "plugins": [
     {
       "name": "keel",
       "source": "./plugins/keel",
       "description": "SDLC discipline for Claude Code: alignment interview, plans as files, TDD implementation, recorded test evidence, two-lens review, safety hooks and a JSONL audit log.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "category": "development"
     }
   ]
