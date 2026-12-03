@@ -1,7 +1,7 @@
 {
   "name": "keel-panel",
-  "version": "1.0.0",
-  "description": "Keel plan panel: the open Keel plan's tasks as a live checklist above the prompt (/keel-panel toggles it).",
+  "version": "1.1.0",
+  "description": "Keel plan panel and slash helper: the open plan above the prompt (one line, /keel-panel cycles compact/full/hidden, steps aside while typing a slash command), keyword rows in the slash typeahead (/loi → /keel:debug) and short Vietnamese descriptions for Keel commands.",
   "author": {
     "name": "dungnd64"
   },

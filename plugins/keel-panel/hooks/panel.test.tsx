@@ -41,45 +41,102 @@ function engine(on: any, plans: Record<string, string>) {
     const name = Object.keys(plans).find(n => String(e.path ?? e).includes(`/${n}/`))
     return name ? { value: plans[name] } : { error: 'ENOENT' }
   })
+  on('prompt.autocomplete', () => ({ suggestions: [] }))
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
 }
 
-test('the band shows the open plan with the current task', async ($, on) => {
-  engine(on, { '261203-ui': PLAN, '261130-old': PLAN.replace('in-progress', 'done') })
+async function start($: any) {
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+}
+
+function complete($: any, text: string) {
+  return $.prompt.autocomplete({ text, cursor: text.length, token: text.split(' ').pop(), start: text.lastIndexOf(' ') + 1 })
+}
+
+test('compact band: one line with progress and the current task', async ($, on) => {
+  engine(on, { '261203-ui': PLAN, '261130-old': PLAN.replace('in-progress', 'done') })
+  await start($)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /plan · 261203-ui/ }))?.text).toContain('1/3')
+  const line = await ui.find({ type: 'Text', text: /261203-ui/ })
+  expect(line?.text).toContain('1/3')
+  expect(line?.text).toContain('▸ T2 — status line')
+  expect(await ui.find({ type: 'Text', text: /T3/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('/keel-panel cycles compact → full → hidden → compact', async ($, on) => {
+  engine(on, { '261203-ui': PLAN })
+  await start($)
+
+  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('đầy đủ')
+  let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /T1/ }))?.text).toBe('✔ T1 — theme tokens')
-  expect((await ui.find({ type: 'Text', text: /T2/ }))?.text).toBe('▸ T2 — status line')
   expect((await ui.find({ type: 'Text', text: /T3/ }))?.text).toBe('○ T3 — banner')
+  await ui.unmount()
+
+  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('ẩn')
+  ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.unmount()
+
+  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('gọn')
+})
+
+test('the band steps aside while a slash command is typed', async ($, on) => {
+  engine(on, { '261203-ui': PLAN })
+  await start($)
+
+  await complete($, '/ke')
+  let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.unmount()
+
+  await complete($, 'sửa lỗi')
+  ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /261203-ui/ }))?.text).toContain('▸ T2')
   await ui.unmount()
 })
 
 test('no open plan leaves the band to the engine', async ($, on) => {
   engine(on, { '261130-old': PLAN.replace('in-progress', 'done') })
-  on('ui.render', ($: any, e: any) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine</Text>
-  })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await start($)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await ui.unmount()
 })
 
-test('/keel-panel hides and shows the band', async ($, on) => {
-  engine(on, { '261203-ui': PLAN })
-  on('ui.render', ($: any, e: any) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine</Text>
-  })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+test('slash keywords suggest Keel commands, with or without accents', async ($, on) => {
+  engine(on, {})
+  await start($)
 
-  const hiddenRun = await $.command.run({ command: 'keel-panel', args: '' })
-  expect(hiddenRun.text).toBe('Đã ẩn bảng plan Keel.')
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
-  await ui.unmount()
-  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toBe('Đã hiện bảng plan Keel.')
+  const texts = async (typed: string) => (await complete($, typed)).suggestions.map((s: any) => s.text)
+  expect(await texts('/lỗi')).toContain('/keel:debug')
+  expect(await texts('/loi')).toContain('/keel:debug')
+  expect(await texts('/chay')).toContain('/keel:test')
+  expect(await texts('/pr')).toContain('/keel:ship')
+  expect(await texts('/len')).toContain('/keel:plan')
+  expect(await texts('/xyzq')).toEqual([])
+  expect(await texts('hello')).toEqual([])
+  const row = (await complete($, '/bug')).suggestions[0]
+  expect(row.label).toBe('/keel:debug')
+  expect(row.description).toContain('lỗi')
+})
+
+test('Keel commands get a short Vietnamese line in the typeahead', async ($, on) => {
+  on('command.describe', (_: unknown, e: any) => ({ description: e.description, isHidden: false }))
+  const plan = await $.command.describe({
+    command: 'keel:plan', description: 'Write .keel/plans/...', isHidden: false, immediate: false,
+    provider: { plugin: 'keel', tier: 'user' },
+  })
+  expect(plan.description.startsWith('Lên kế hoạch')).toBe(true)
+  const other = await $.command.describe({
+    command: 'review', description: 'Review a PR', isHidden: false, immediate: false,
+    provider: { plugin: 'engine', tier: 'core' },
+  })
+  expect(other.description).toBe('Review a PR')
 })

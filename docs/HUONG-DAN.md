@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.1 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -172,7 +172,11 @@ keel cli theme forest     # đặt theme mặc định (ghi vào ~/.config/keel/
 
 Màu ghi dạng truecolor khi terminal báo `COLORTERM=truecolor`, còn lại dùng 256 màu gần nhất. Khung banner và thanh tiến độ tự chọn sắc đậm hay nhạt theo nền terminal (đoán từ `COLORFGBG`); đoán sai thì đặt `"background": "light"` hoặc `"dark"` trong `cli.json`. `"color_depth": "256"` ép dùng 256 màu.
 
-**Bảng plan trực tiếp (`keel-panel`, thử nghiệm):** một plugin riêng trong cùng marketplace, cài thêm bằng `claude plugin install keel-panel@keel`. Nó hiện checklist task của plan đang mở ngay **phía trên ô nhập**, task đang làm có dấu `▸`, tự cập nhật sau mỗi lần Claude sửa file. Gõ `/keel-panel` để ẩn/hiện. Cần Claude Code ≥ 2.1.287 (dùng tính năng mod).
+**Bảng plan trực tiếp và gợi ý lệnh (`keel-panel`, thử nghiệm):** một plugin riêng trong cùng marketplace, cài thêm bằng `claude plugin install keel-panel@keel`. Cần Claude Code ≥ 2.1.287 (dùng tính năng mod).
+
+- Plan đang mở hiện **phía trên ô nhập**, mặc định 1 dòng (`⚓ <plan> ▰▰▱▱ 3/5 ▸ <task đang làm>`). `/keel-panel` chuyển gọn → đầy đủ (checklist bên dưới) → ẩn. Tự cập nhật sau mỗi lần Claude sửa file.
+- Khi ô nhập bắt đầu bằng `/`, bảng tự ẩn: dải này và danh sách gợi ý dùng chung khoảng trống ở đáy màn hình (tối đa nửa số dòng terminal), nên nhường hết chỗ cho danh sách.
+- **Gợi ý theo từ khoá:** `/loi` hay `/lỗi` → `/keel:debug`, `/chay` → `/keel:test`, `/pr` → `/keel:ship`, `/len` → `/keel:plan`, `/soat` → `/keel:review`… (bỏ dấu khi so khớp). Các dòng này nằm dưới gợi ý của Claude Code. Lệnh Keel có mô tả tiếng Việt ngắn trong danh sách.
 
 ```
 ╭ ⚓ plan · 261203-http-retry  ▰▰▰▰▰▰▱▱▱▱ 3/5 ─╮

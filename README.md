@@ -86,6 +86,12 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 1.0.1 (gợi ý lệnh `/`, keel-panel 1.1.0):**
+- **Gợi ý theo từ khoá, có dấu hay không dấu đều được:** gõ `/loi`, `/lỗi`, `/bug` → `/keel:debug`; `/chay` → `/keel:test`; `/pr`, `/mr`, `/push` → `/keel:ship`; `/len`, `/kehoach` → `/keel:plan`; `/soat` → `/keel:review`… Các dòng này hiện ngay dưới gợi ý của Claude Code.
+- **Lệnh Keel có mô tả tiếng Việt ngắn** trong danh sách gợi ý (vd. `/keel:debug  Tìm nguyên nhân lỗi trước khi sửa`).
+- **Danh sách gợi ý không còn bị che:** bảng plan tự ẩn khi ô nhập bắt đầu bằng `/`, và mặc định chỉ còn **1 dòng**. Gõ `/keel-panel` để chuyển gọn → đầy đủ → ẩn.
+- Việc theo dõi ô nhập dùng sự kiện không chặn bàn phím, nên gõ không chậm thêm.
+
 **Mới ở 1.0.0 (giao diện):**
 - **Thanh trạng thái khối màu:** mỗi thông tin một khối nền màu; màu cho biết trạng thái (test fail đỏ, context quá 80% vàng, từ 90% đỏ), plan và context có thanh tiến độ `▰▰▱▱▱`. `NO_COLOR` hoặc `style: "classic"` vẫn ra dòng chữ cũ.
 - **4 theme:** `ocean` (mặc định), `forest`, `sunset`, `mono`. Xem trước và đổi bằng `keel cli theme [tên]`; truecolor khi terminal hỗ trợ, không thì 256 màu; khung và thanh tiến độ tự chọn sắc theo nền sáng/tối.
@@ -167,7 +173,30 @@ Tuỳ chỉnh trong `~/.config/keel/cli.json` (`keel cli init` tạo file mẫu)
 claude plugin install keel-panel@keel     # một lần; keel upgrade sẽ cập nhật nó cùng Keel
 ```
 
-Mở phiên mới, plan đang mở hiện thành checklist ngay trên ô nhập (`✔` xong, `▸` đang làm, `○` chưa làm), tự cập nhật khi Claude tick task. Gõ `/keel-panel` để ẩn/hiện. Cần Claude Code ≥ 2.1.287.
+Mở phiên mới, plan đang mở hiện ngay trên ô nhập, gọn trong **1 dòng**:
+
+```
+⚓ 261203-http-retry  ▰▰▰▰▱▱▱▱ 3/5  ▸ T4 — retry on timeout
+```
+
+- `/keel-panel` chuyển vòng: **gọn** (1 dòng) → **đầy đủ** (checklist `✔` xong, `▸` đang làm, `○` chưa làm) → **ẩn**.
+- Khi bạn gõ lệnh bắt đầu bằng `/`, bảng tự ẩn để danh sách gợi ý có đủ chỗ; gửi lệnh xong bảng hiện lại.
+- Tự cập nhật sau mỗi lần Claude sửa file hoặc kết thúc lượt.
+
+**Gợi ý lệnh theo từ khoá** (cũng nằm trong `keel-panel`): gõ `/` rồi một từ, có dấu hay không dấu đều được, Keel thêm các lệnh khớp vào cuối danh sách gợi ý:
+
+| Gõ | Gợi ý |
+|---|---|
+| `/loi` `/lỗi` `/bug` `/crash` | `/keel:debug` |
+| `/chay` `/test` | `/keel:test` |
+| `/pr` `/mr` `/push` `/merge` | `/keel:ship` |
+| `/len` `/kehoach` `/plan` | `/keel:plan` |
+| `/soat` `/review` | `/keel:review` |
+| `/sua` `/fix` | `/keel:fix` |
+| `/bangiao` `/handoff` | `/keel:handoff` |
+| `/timhieu` `/tracuu` | `/keel:research` |
+
+Lệnh Keel trong danh sách cũng có mô tả tiếng Việt ngắn. Cần Claude Code ≥ 2.1.287.
 
 **Thông báo của hook** cùng một dạng:
 
