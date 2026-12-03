@@ -29,4 +29,5 @@ description: Find the root cause before fixing any bug, traceback, crash, wrong 
 
 ## Report
 Cause (one paragraph, with the evidence) → fix → how it was verified → anything similar elsewhere worth checking.
+If the cause was something about this repo the code does not show (an env quirk, a hidden coupling, a misleading name), add one line to `.keel/learnings.md` so the next session does not rediscover it.
 For a long investigation, hand a general-purpose subagent the reproduction and the evidence gathered so far, and ask for evidence back, not a fix.

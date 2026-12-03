@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.8.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.9.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -138,7 +138,7 @@ keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 Khi mở, Keel in một banner:
 
 ```
-⚓ KEEL 0.8.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 0.9.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 ```
 
@@ -546,6 +546,8 @@ Nhờ vậy Claude **biết ngay bối cảnh** mà không cần bạn kể.
 
 Từ 0.7.0, nếu có plan đang mở, Claude còn được biết **task kế tiếp** (`next: T3 — …`, `2/5 done`). Sau khi context bị **compact** hoặc phiên được **resume**, Claude được nhắc đọc lại plan và `git status` trước khi làm tiếp, để không làm lại task đã tick.
 
+Từ 0.9.0, nếu repo có `.keel/learnings.md` (sổ bài học của repo), Claude được chỉ tới file đó kèm số mục, **không dán nội dung** vào context. Claude tự đọc khi cần và thêm một dòng khi học được điều code không cho thấy (vd. "test phải chạy từ thư mục gốc"). Skill `retro` và `debug` ghi vào file này; file nằm trong git nên cả nhóm dùng chung. Theo bài "The components of agent memory" của Anthropic: để model tự chọn điều đáng nhớ hiệu quả hơn luật cứng kiểu "chỉ ghi lỗi".
+
 ### 6.2b. `pre-edit`: trước khi Claude sửa file (Edit/Write)
 
 | File | Quyết định | Vì sao |
@@ -555,6 +557,7 @@ Từ 0.7.0, nếu có plan đang mở, Claude còn được biết **task kế t
 | `.claude/settings.json`, `.claude/settings.local.json` (repo hoặc `~`) | hỏi bạn | Claude có thể tự nới quyền hoặc gỡ hook |
 | bất cứ gì trong `.git/` (vd. `.git/hooks/pre-push`) | hỏi bạn | hook git chạy với mọi lệnh git của bạn |
 | `~/.ssh/*`, `~/.bashrc`, `~/.zshrc`, `~/.profile`… | hỏi bạn | ảnh hưởng ngoài repo |
+| `.keel/plans/*/plan.md` đang `approved`/`in-progress`, khi thao tác **xoá hoặc đổi chữ** một mục trong "Done when" | hỏi bạn (0.9.0) | không cho agent lặng lẽ dời đích. Tick `[x]`, thêm mục mới, sửa phần khác, hay plan còn `draft` thì không hỏi |
 
 ### 6.2c. `stop`: verify-on-stop (0.7.0)
 
@@ -659,7 +662,7 @@ Lưu ý: trên GitHub, branch protection cho repo **private** cần gói trả p
 | `tests` | `test_command` fail, quá thời gian, hoặc **không chạy test nào** ("Ran 0 tests", "collected 0 items"…) | `run_tests`, `no_tests_is_failure`, `test_timeout` |
 | `forbidden` | diff thêm hoặc sửa `.env`, `*.pem`, `id_rsa*`, `.keel/evidence/*`… (xoá chúng thì không sao) | `forbid_paths` |
 | `secrets` | các dòng **thêm mới** chứa secret độ tin cậy cao (private key, token AWS, GitHub, GitLab, Slack, Anthropic/OpenAI, Google). Dòng có `keel:allow-secret` được bỏ qua | `scan_secrets` |
-| `policy` | MR sửa `.keel/config.json`, `.keel/ci/**`, `.gitlab-ci.yml`, `.github/workflows/**` mà **không có nhãn** `keel-policy-change` | `protect_paths`, `policy_change_label` |
+| `policy` | MR sửa `.keel/config.json`, `.keel/ci/**`, `.gitlab-ci.yml`, `.github/workflows/**` mà **không có nhãn** `keel-policy-change` (GitHub: file mẫu chạy lại gate khi gắn/bỏ nhãn) | `protect_paths`, `policy_change_label` |
 | `plan` | nhánh khớp `require_plan` (ví dụ `["feat/*"]`) mà không có plan Keel (`Branch: <nhánh>`), hoặc plan chưa `done` hay còn mục chưa tick | `require_plan`, `plan_must_be_done` |
 | `mutation` | điểm mutation trên các dòng đổi thấp hơn ngưỡng | `min_mutation_score` (ví dụ `0.6`), `max_mutants`, `mutation_timeout` |
 
@@ -1101,7 +1104,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                136 test
+    tests/test_keel.py                148 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -1176,7 +1179,7 @@ python3 tools/maintain.py --prune-branches --dry-run
 python3 -m unittest tools/test_maintain.py -v
 ```
 
-**2. Dependabot (`.github/dependabot.yml`)**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các action trong `.github/workflows` (`actions/checkout`, `actions/setup-python`…). Keel không có thư viện Python bên ngoài, nên chỉ cần theo dõi mục này. Vì PR của Dependabot sửa `.github/workflows`, kiểm tra `policy` của gate sẽ báo fail cho tới khi bạn xem PR và gắn nhãn `keel-policy-change`. Gắn nhãn chính là bước bạn xác nhận đã duyệt.
+**2. Dependabot (`.github/dependabot.yml`)**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các action trong `.github/workflows` (`actions/checkout`, `actions/setup-python`…). Keel không có thư viện Python bên ngoài, nên chỉ cần theo dõi mục này. Vì PR của Dependabot sửa `.github/workflows`, kiểm tra `policy` của gate sẽ báo fail cho tới khi bạn xem PR và gắn nhãn `keel-policy-change`. Gắn nhãn chính là bước bạn xác nhận đã duyệt. Từ 0.9.0 workflow lắng nghe cả sự kiện `labeled`, nên gắn nhãn là gate tự chạy lại (trước đó phải đóng rồi mở lại PR, vì "Re-run" dùng lại dữ liệu sự kiện cũ chưa có nhãn).
 
 **Muốn bot thông minh hơn** (đọc issue, tự sửa lỗi nhỏ, viết changelog): có thể dùng Claude Code GitHub Action hoặc một tác vụ Claude chạy theo lịch. Cả hai cần bạn cấp quyền (API key, hoặc kết nối GitHub với Claude), nên chưa được bật sẵn.
 

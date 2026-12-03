@@ -48,6 +48,12 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 0.9.0 (học từ các bài harness của Anthropic, 2025–2026):**
+- **Không dời đích:** plan đã duyệt mà Claude định xoá hoặc đổi chữ một tiêu chí "Done when" thì hook hỏi bạn. Tick `[x]` vẫn tự do.
+- **Sổ bài học `.keel/learnings.md`:** đầu phiên Claude được chỉ tới (chỉ đường dẫn và số mục, không tốn token cho nội dung). `retro` và `debug` ghi vào đó, cả nhóm dùng chung qua git.
+- **Hội tụ nhanh hơn:** review chỉ xem lại phần diff mới, không lặp ý cũ, tối đa 3 vòng rồi chuyển cho bạn, tách riêng lỗi có sẵn (pre-existing), đọc `REVIEW.md` từ nhánh đích. Check fail 3 vòng liền thì dừng hỏi bạn. Cấm "chữa" test chập chờn bằng skip, sleep hay retry.
+- **Gate chạy lại khi gắn nhãn:** workflow GitHub nghe thêm sự kiện `labeled`/`unlabeled`, nên gắn `keel-policy-change` là gate tự chạy lại.
+
 **Mới ở 0.8.0 (bớt cản Claude):**
 - **Ít chặn nhầm:** thân heredoc (`cat > f <<EOF`, `python3 - <<EOF`, `git commit -F - <<EOF`) và chuỗi trong nháy đơn là dữ liệu, không còn bị đọc như lệnh. Heredoc đưa vào shell (`bash <<EOF`, `… | sh`) vẫn bị soi.
 - **Không hỏng lặng lẽ:** hook lỗi thì vẫn cho phiên chạy tiếp, nhưng lỗi được ghi lại. Đầu phiên và `keel doctor` sẽ báo khi có lỗi trong 24h.
@@ -93,8 +99,8 @@ Các skill kỷ luật (`tdd`, `verify`, `debug`) được Claude tự gọi khi
 | Hook | Khi nào | Làm gì |
 |---|---|---|
 | `pre-bash` | trước mỗi lệnh Bash | **Chặn luôn**: `rm -rf` trên `/`, `~`, `.` hoặc thư mục hệ thống; force push, xoá hay `--mirror` nhánh được bảo vệ; `dd`/`mkfs` vào ổ đĩa; fork bomb. **Cảnh báo**: `git reset --hard`, `git clean -f`, `curl … \| sh`, `commit --no-verify`, force push nhánh thường không có `--force-with-lease`. **Gate quy trình**: commit hoặc push thẳng lên nhánh được bảo vệ; `git push --no-verify`; `git push`, `glab mr create`, `gh pr create` khi chưa có evidence test pass cho HEAD. |
-| `pre-edit` | trước Edit/Write | **Chặn** ghi `.keel/evidence`. **Hỏi bạn** trước khi sửa config Keel, `.claude/settings*.json`, `.git/`, `~/.ssh`, shell rc. |
-| `session-start` | đầu phiên, sau compact/resume | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở và task kế tiếp |
+| `pre-edit` | trước Edit/Write | **Chặn** ghi `.keel/evidence`. **Hỏi bạn** trước khi sửa config Keel, `.claude/settings*.json`, `.git/`, `~/.ssh`, shell rc, hoặc khi xoá/đổi tiêu chí "Done when" của plan đã duyệt. |
+| `session-start` | đầu phiên, sau compact/resume | thêm vài dòng trạng thái vào context: quy trình, nhánh, evidence, plan đang mở và task kế tiếp, đường dẫn sổ bài học `.keel/learnings.md` |
 | `stop` | Claude kết thúc một lượt | **verify-on-stop**: còn file code được sửa sau lần chạy test cuối, hoặc test vừa bị skip/xoá, thì nhắc Claude **một lần** (chạy test hoặc nói vì sao không cần). Không lặp, tắt trên nhánh khám phá. |
 | `audit` | sau mỗi tool, prompt, subagent, cuối phiên | ghi một dòng JSONL vào `~/.local/state/keel/audit/<ngày>.jsonl` (chạy nền, không làm chậm phiên) |
 | **CI gate** (`keel ci check`, mỗi repo) | mỗi MR/PR trên GitLab CI hoặc GitHub Actions | **chặn cứng, fail-closed**: test phải pass và thật sự chạy; không file cấm (`.env`, key…); không secret trong dòng thêm mới; không tự sửa policy/CI nếu thiếu nhãn `keel-policy-change`; (tuỳ chọn) bắt buộc plan xong, ngưỡng mutation. Policy đọc từ nhánh đích nên MR không tự nới được. Cài: `keel ci init`. Xem [mục 6.6](docs/HUONG-DAN.md#66-chặn-cứng-trên-ci-keel-ci). |
@@ -210,7 +216,7 @@ Xem [mục 13.6](docs/HUONG-DAN.md#136-bot-bảo-trì-hằng-ngày).
 
 ## Cảm hứng
 
-Ý tưởng (không phải code) học từ: kiến trúc hook ba hạng và gate theo artifact của [sdlc-harness](https://github.com/hieubui2409/sdlc-harness-release); chuỗi brainstorm → plan → subagent-driven development và quy tắc "evidence over claims" của [obra/superpowers](https://github.com/obra/superpowers); grill-me, review hai lăng kính và handoff/retro của [mattpocock/skills](https://github.com/mattpocock/skills); định dạng skill của [anthropics/skills](https://github.com/anthropics/skills).
+Ý tưởng (không phải code) học từ: kiến trúc hook ba hạng và gate theo artifact của [sdlc-harness](https://github.com/hieubui2409/sdlc-harness-release); chuỗi brainstorm → plan → subagent-driven development và quy tắc "evidence over claims" của [obra/superpowers](https://github.com/obra/superpowers); grill-me, review hai lăng kính và handoff/retro của [mattpocock/skills](https://github.com/mattpocock/skills); định dạng skill của [anthropics/skills](https://github.com/anthropics/skills); khoá tiêu chí hoàn thành, sổ bài học do model tự chọn và luật hội tụ review/verify từ các bài [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [The components of agent memory](https://www.anthropic.com/engineering/components-of-agent-memory), [How the Claude Code team thinks about verification](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/) và [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/).
 
 ## License
 

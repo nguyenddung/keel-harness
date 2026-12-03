@@ -1070,6 +1070,12 @@ class CiGateTest(RepoTestCase):
         wf = (self.root / ".github" / "workflows" / "keel.yml").read_text()
         self.assertIn("fetch-depth: 0", wf)
         self.assertIn("ci check", wf)
+        # the policy label is read from the event payload, so labelling must fire a new run
+        self.assertIn("types: [opened, synchronize, reopened, labeled, unlabeled]", wf)
+
+    def test_repo_own_workflow_reruns_on_label(self):
+        wf = (PLUGIN.parent.parent / ".github" / "workflows" / "keel.yml").read_text()
+        self.assertIn("types: [opened, synchronize, reopened, labeled, unlabeled]", wf)
         self.assertNotEqual("", self.cli("ci", "init", "--platform", "github").stdout)  # refuses overwrite quietly
 class HardenedGuardTest(unittest.TestCase):
     """0.7.0: commands hidden one level down, self-disable via env, forged evidence."""
@@ -1411,6 +1417,116 @@ class PrivateModeTest(RepoTestCase):
     def test_default_init_is_not_private(self):
         self.cli("init", "--no-prepush")
         self.assertFalse(json.loads(self.cli("state").stdout)["private"])
+
+
+PLAN_TEXT = """# X
+
+Status: {status}
+
+## Done when
+- [ ] CSV import skips duplicate rows — verified by: `pytest tests/test_import.py`
+- [ ] Import of 10k rows under 2 s — verified by: `pytest -k perf`
+
+## Tasks
+### T1 — dedupe
+- [ ] done
+"""
+
+
+class DoneGuardTest(RepoTestCase):
+    """0.9.0: an approved plan's Done criteria cannot be quietly dropped or reworded."""
+
+    def plan(self, status="in-progress"):
+        p = self.root / ".keel" / "plans" / "261203-x" / "plan.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(PLAN_TEXT.format(status=status))
+        return p
+
+    def decide(self, tool, tool_input):
+        out = self.hook("pre-edit", {"hook_event_name": "PreToolUse", "tool_name": tool,
+                                     "tool_input": tool_input, "cwd": str(self.root)})
+        return out.get("hookSpecificOutput", {}).get("permissionDecision")
+
+    def edit(self, path, old, new):
+        return self.decide("Edit", {"file_path": str(path), "old_string": old, "new_string": new})
+
+    def test_ticking_a_done_item_is_silent(self):
+        p = self.plan()
+        self.assertIsNone(self.edit(p, "- [ ] CSV import", "- [x] CSV import"))
+
+    def test_dropping_a_done_item_asks(self):
+        p = self.plan()
+        line = "- [ ] Import of 10k rows under 2 s — verified by: `pytest -k perf`\n"
+        self.assertEqual("ask", self.edit(p, line, ""))
+
+    def test_rewording_a_done_item_asks(self):
+        p = self.plan("approved")
+        self.assertEqual("ask", self.edit(p, "under 2 s", "under 20 s"))
+
+    def test_write_without_an_item_asks(self):
+        p = self.plan()
+        text = PLAN_TEXT.format(status="in-progress").replace("- [ ] Import of 10k", "- [x] Import 1k")
+        self.assertEqual("ask", self.decide("Write", {"file_path": str(p), "content": text}))
+
+    def test_multiedit_dropping_an_item_asks(self):
+        p = self.plan()
+        edits = [{"old_string": "### T1 — dedupe\n- [ ] done", "new_string": "### T1 — dedupe\n- [x] done"},
+                 {"old_string": "- [ ] CSV import skips duplicate rows", "new_string": "- [x] CSV import"}]
+        self.assertEqual("ask", self.decide("MultiEdit", {"file_path": str(p), "edits": edits}))
+
+    def test_adding_items_and_editing_other_sections_is_silent(self):
+        p = self.plan()
+        self.assertIsNone(self.edit(p, "`pytest -k perf`\n", "`pytest -k perf`\n- [ ] Logs a summary — verified by: x\n"))
+        self.assertIsNone(self.edit(p, "### T1 — dedupe", "### T1 — dedupe by key"))
+
+    def test_draft_and_new_plans_are_free(self):
+        p = self.plan("draft")
+        self.assertIsNone(self.edit(p, "under 2 s", "under 20 s"))
+        new = self.root / ".keel" / "plans" / "261203-y" / "plan.md"
+        self.assertIsNone(self.decide("Write", {"file_path": str(new), "content": "# Y\n"}))
+
+    def test_status_change_to_done_or_abandoned_with_items_is_silent(self):
+        p = self.plan()
+        self.assertIsNone(self.edit(p, "Status: in-progress", "Status: abandoned"))
+
+
+class LearningsTest(RepoTestCase):
+    """0.9.0: session start points at the repo's learnings file without pasting it."""
+
+    def start(self):
+        out = self.hook("session-start", {"hook_event_name": "SessionStart", "cwd": str(self.root),
+                                          "source": "startup"})
+        return out["hookSpecificOutput"]["additionalContext"]
+
+    def test_pointer_when_file_exists(self):
+        f = self.root / ".keel" / "learnings.md"
+        f.parent.mkdir()
+        f.write_text("# Learnings\n\n- tests must run from repo root (conftest)\n- staging DB needs VPN\n")
+        ctx = self.start()
+        self.assertIn(".keel/learnings.md (2 entries)", ctx)
+        self.assertNotIn("staging DB needs VPN", ctx)
+
+    def test_silent_without_file(self):
+        self.assertNotIn("learnings", self.start())
+
+
+class SkillRulesTest(unittest.TestCase):
+    """0.9.0: convergence and flaky-test rules from Anthropic's verification/review posts."""
+
+    def skill(self, name):
+        return (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_rules_present(self):
+        expect = {"review": ["three rounds", "only the diff since", "Pre-existing", "REVIEW.md"],
+                  "test": ["sleep", "retry until"],
+                  "verify": ["three rounds"],
+                  "debug": [".keel/learnings.md"],
+                  "retro": [".keel/learnings.md"]}
+        for name, needles in expect.items():
+            text = self.skill(name)
+            for needle in needles:
+                with self.subTest(skill=name, needle=needle):
+                    self.assertIn(needle, text)
 
 
 if __name__ == "__main__":
