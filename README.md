@@ -28,15 +28,47 @@ claude plugin marketplace add ~/code/keel
 claude plugin install keel@keel
 ```
 
-Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/keel` rồi `/plugin install keel@keel`. **Cập nhật khi có bản mới:** một lệnh, cho mọi chỗ Keel đang cài (user, project, local):
-
-```bash
-keel upgrade            # thêm --dry-run để xem trước các lệnh
-```
-
-Rồi mở phiên mới hoặc gõ `/reload-plugins`. Máy đang ở bản cũ hơn 0.9.1 thì lần đầu chạy tay: `claude plugin marketplace update keel && claude plugin update keel@keel`.
+Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/keel` rồi `/plugin install keel@keel`.
 
 Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
+
+## Cập nhật
+
+Mỗi khi Keel có bản mới, **một lệnh** cập nhật mọi chỗ Keel đang cài (scope `user`, và `project`/`local` của từng project):
+
+```bash
+keel upgrade              # xem trước: keel upgrade --dry-run
+```
+
+Rồi mở phiên Claude Code mới, hoặc gõ `/reload-plugins` trong phiên đang mở.
+
+Lệnh này chạy `claude plugin marketplace update keel`, rồi `claude plugin update keel@keel --scope …` cho từng chỗ cài (bản cài theo project thì chạy ngay trong thư mục project đó, project đã xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới.
+
+**Xem đang chạy bản nào:**
+
+```bash
+claude plugin list | grep -A3 keel@keel     # version của từng scope
+cat ~/.local/bin/keel                       # lệnh keel đang trỏ vào bản nào
+```
+
+**Lần đầu (máy đang ở bản cũ hơn 0.9.1, chưa có `keel upgrade`):**
+
+```bash
+claude plugin marketplace update keel
+claude plugin update keel@keel --scope user
+cd ~/code/keel && claude plugin update keel@keel --scope local   # nếu có cài scope local ở repo này
+```
+
+Từ đó về sau chỉ cần `keel upgrade`.
+
+**Khi cập nhật không ăn:**
+
+| Triệu chứng | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `marketplace update` báo `Connection closed` / `Connection refused` | mạng chặn SSH tới GitHub (hay gặp ở mạng công ty có proxy) | đổi mạng (vd. 4G) rồi chạy lại; thử `ssh -T git@github.com` phải thấy `Hi <user>!` |
+| chạy xong vẫn báo "đã mới nhất" dù repo có code mới | người phát hành quên tăng `version` (Claude Code nhận bản mới theo version) | tăng version rồi push lại (xem [Phát hành bản mới](#phát-hành-bản-mới)) |
+| phiên đang mở vẫn chạy bản cũ | plugin chỉ nạp khi khởi động | mở phiên mới hoặc `/reload-plugins` |
+| lệnh `keel` trong terminal vẫn là bản cũ | `~/.local/bin/keel` chưa trỏ lại | `keel upgrade` tự trỏ lại; hoặc mở một phiên Claude Code (hook đầu phiên cũng trỏ lại) |
 
 ## Bắt đầu nhanh
 
@@ -160,6 +192,7 @@ Xem [`examples/config.json`](examples/config.json).
 .keel/
   plans/<YYMMDD-slug>/plan.md, brief.md, decision.md   ← nên commit (review được)
   research/*.md                                       ← nên commit
+  learnings.md                                        ← nên commit: sổ bài học của repo, cả nhóm dùng chung
   evidence/latest.json, log.jsonl                     ← gitignore (theo máy)
   handoff/*.md                                        ← gitignore
   config.json                                         ← tuỳ chọn, nên commit
@@ -167,17 +200,26 @@ Xem [`examples/config.json`](examples/config.json).
 
 Keel tự tạo `.keel/.gitignore` để loại `evidence/` và `handoff/`.
 
+**Sổ bài học `.keel/learnings.md`:** mỗi dòng `- …` là một điều về repo mà đọc code không thấy (lệnh test phải chạy từ đâu, môi trường cần gì, chỗ dễ nhầm…). Đầu phiên Claude chỉ được báo đường dẫn và số mục, tự đọc khi cần. `/keel:retro` và `/keel:debug` ghi thêm; bạn cũng có thể tự viết. Giữ dưới khoảng 60 dòng, gộp dòng trùng, xoá dòng đã cũ.
+
 ## CLI
 
-Skill gọi `plugins/keel/scripts/keel.py`. Bạn cũng có thể gọi trực tiếp:
+Lệnh `keel` nằm ở `~/.local/bin/keel` (cài bằng `keel init`, `/keel:toggle`, hoặc `python3 <plugin>/scripts/keel.py install-cli`). Hay dùng:
 
 ```bash
-python3 ~/code/keel/plugins/keel/scripts/keel.py plan list
-python3 ~/code/keel/plugins/keel/scripts/keel.py evidence record -- uv run pytest -q
-python3 ~/code/keel/plugins/keel/scripts/keel.py evidence status
-python3 ~/code/keel/plugins/keel/scripts/keel.py audit --days 7
-python3 ~/code/keel/plugins/keel/scripts/keel.py doctor
+keel upgrade                         # cập nhật Keel ở mọi scope
+keel init                            # thiết lập Keel cho repo hiện tại
+keel status                          # trạng thái các công tắc
+keel doctor                          # kiểm tra cài đặt, lỗi hook 24h qua
+keel plan list                       # các plan và trạng thái
+keel evidence record -- uv run pytest -q   # chạy test và ghi evidence cho HEAD
+keel evidence status                 # evidence có còn khớp HEAD không
+keel affected --run                  # chỉ chạy test bị ảnh hưởng
+keel audit --days 7                  # tóm tắt audit log
+keel bench                           # đo độ trễ của hook
 ```
+
+Đầy đủ ở [mục 9 của hướng dẫn](docs/HUONG-DAN.md#9-cli-keel).
 
 ## Phát triển
 
@@ -188,6 +230,14 @@ claude plugin validate --strict plugins/keel            # kiểm plugin
 claude --plugin-dir plugins/keel plugin details keel    # thành phần + chi phí token
 ```
 
+### Phát hành bản mới
+
+1. Code trên nhánh riêng, test xanh: `python3 -m unittest discover -s plugins/keel/tests -q`.
+2. Tăng `version` ở **cả hai** file `plugins/keel/.claude-plugin/plugin.json` và `.claude-plugin/marketplace.json` (2 chỗ). Không tăng thì máy khác chạy `keel upgrade` sẽ không thấy bản mới.
+3. `python3 tools/maintain.py --fix`: đồng bộ số test/skill và version trong docs.
+4. Thêm mục "Mới ở x.y.z" trong README, commit, merge vào `main`, push.
+5. Trên mỗi máy: `keel upgrade`.
+
 Cấu trúc:
 
 ```
@@ -197,7 +247,7 @@ plugins/keel/
   skills/<tên>/SKILL.md      17 skill
   agents/*.md                implementer, spec-reviewer, standards-reviewer, bug-prover
   hooks/hooks.json           đăng ký hook
-  hooks/keel_hook.py         entry point: pre-bash | audit | session-start
+  hooks/keel_hook.py         entry point: pre-bash | pre-edit | session-start | stop | audit
   scripts/guard_rules.py     luật đánh giá lệnh Bash
   scripts/keel_lib.py        config, git, evidence, plan, audit
   scripts/keel.py            CLI
@@ -213,12 +263,21 @@ plugins/keel/
   output-styles/keel.md      output style
   templates/plan.md
   tests/test_keel.py
+tools/maintain.py            bot bảo trì (đồng bộ docs, dọn nhánh)
+.keel/learnings.md           sổ bài học của chính repo Keel
 ```
 
 ## Bảo trì tự động
 
 - **`maintenance`** (GitHub Actions, 08:00 mỗi ngày): đồng bộ số skill/agent/test/version trong docs, nâng version trong `marketplace.json` (không bao giờ hạ), gỡ file rác bị track, chạy `keel ci check`, rồi commit `chore(maintenance): …` lên `main`. Bot cũng xoá các nhánh đã merge quá 3 ngày. Code của bot nằm ở `tools/maintain.py`, có test riêng.
 - **Dependabot**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các GitHub Action.
+
+**Duyệt PR của Dependabot:** PR sửa `.github/workflows`, nên `keel-gate` báo đỏ ở mục `policy` cho tới khi bạn duyệt:
+1. Đọc release notes của action (link có trong PR), nhất là các bản lên số lớn (v4 → v7).
+2. Gắn nhãn `keel-policy-change`. Gate tự chạy lại (workflow nghe sự kiện `labeled`) và phải xanh.
+3. Merge. GitHub tự xoá nhánh của Dependabot; nhánh còn sót thì bot `maintenance` dọn sau 3 ngày.
+
+GitHub hay chạy lịch tự động trễ vài giờ, nên bot 08:00 có thể chạy lúc 00:00–06:00. Đó không phải lỗi. Xem lần chạy ở tab **Actions → maintenance**.
 
 Xem [mục 13.6](docs/HUONG-DAN.md#136-bot-bảo-trì-hằng-ngày).
 
