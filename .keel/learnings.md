@@ -7,3 +7,4 @@ One line each: what the next session should know about this repo that the code d
 - PRs touching `.github/workflows/**` (Dependabot included) fail the keel-gate `policy` check until they carry the `keel-policy-change` label; the gate reads labels from the event payload, so "Re-run" alone does not pick up a new label.
 - Hook latency matters more than elegance: hooks start a fresh Python per tool call; keep new checks behind the import-free fast path in `keel_hook.py` main() and compare with `keel bench`.
 - GitHub scheduled workflows run hours late (the 08:00 ICT maintenance cron has fired between 00:00 and 06:00); do not treat a late run as broken.
+- Claude Code caches plugins by version: any release that users must receive needs a version bump in both plugin.json and marketplace.json, or `claude plugin update` / `keel upgrade` sees nothing new.

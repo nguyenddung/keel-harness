@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.9.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 0.9.1 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -138,7 +138,7 @@ keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 Khi mở, Keel in một banner:
 
 ```
-⚓ KEEL 0.9.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 0.9.1  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 ```
 
@@ -856,6 +856,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel toggle <part> [on\|off] [--repo]` · `keel gate <mode>` | bật/tắt (mục 8.5) |
 | `keel prepush install [--chain] [--force]` · `uninstall` · `status` | git pre-push hook (mục 6.5) |
 | `keel install-cli` | cài lệnh `keel` vào `~/.local/bin` |
+| `keel upgrade [--dry-run]` | cập nhật Keel ở mọi scope đang cài (marketplace + user/project/local), trỏ lệnh `keel` sang bản mới (mục 13.5) |
 | `keel init [--dry-run] [--force] [--chain] [--no-prepush]` | thiết lập repo (mục 2.6) |
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
 | `keel [-P PROFILE] [--dry-run] [tham số claude…]` | mở Keel CLI (mục 2.7) |
@@ -1104,7 +1105,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                148 test
+    tests/test_keel.py                151 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -1146,12 +1147,12 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
 
 1. Tăng `version` trong **cả** `plugins/keel/.claude-plugin/plugin.json` và `.claude-plugin/marketplace.json` (ví dụ `0.1.0` → `0.2.0`). Claude Code dựa vào version để biết có bản mới.
 2. `git commit` rồi `git push`.
-3. Trên mỗi máy:
+3. Trên mỗi máy, **một lệnh**:
    ```bash
-   claude plugin marketplace update keel
-   claude plugin update keel@keel
+   keel upgrade            # --dry-run: chỉ in các lệnh sẽ chạy
    ```
-4. Mở phiên mới (plugin chỉ nạp lại khi khởi động).
+   Nó chạy `claude plugin marketplace update keel`, rồi `claude plugin update keel@keel --scope …` cho **mọi** chỗ Keel đang cài (scope `user`, và `project`/`local` thì chạy ngay trong thư mục project đó; project đã bị xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới. Máy còn bản cũ chưa có lệnh này thì chạy hai lệnh `claude plugin …` ở trên một lần.
+4. Mở phiên mới hoặc gõ `/reload-plugins` (plugin chỉ nạp lại khi khởi động).
 
 ### 13.6. Bot bảo trì hằng ngày
 

@@ -1,6 +1,6 @@
 {
   "name": "keel",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Keel — a personal SDLC harness: plan → cook → test → ship, safety hooks that block only truly dangerous commands, advisory process gates, and a JSONL audit log.",
   "author": {
     "name": "dungnd64"

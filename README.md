@@ -28,7 +28,13 @@ claude plugin marketplace add ~/code/keel
 claude plugin install keel@keel
 ```
 
-Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/keel` rồi `/plugin install keel@keel`. Sau khi sửa code trong repo, chạy `claude plugin marketplace update keel` để cập nhật.
+Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/keel` rồi `/plugin install keel@keel`. **Cập nhật khi có bản mới:** một lệnh, cho mọi chỗ Keel đang cài (user, project, local):
+
+```bash
+keel upgrade            # thêm --dry-run để xem trước các lệnh
+```
+
+Rồi mở phiên mới hoặc gõ `/reload-plugins`. Máy đang ở bản cũ hơn 0.9.1 thì lần đầu chạy tay: `claude plugin marketplace update keel && claude plugin update keel@keel`.
 
 Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
 
@@ -47,6 +53,8 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel affected --run`: chỉ chạy test bị ảnh hưởng (theo đồ thị import Python), thay vì cả suite.
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
+
+**Mới ở 0.9.1:** `keel upgrade`: một lệnh cập nhật Keel ở mọi scope đang cài.
 
 **Mới ở 0.9.0 (học từ các bài harness của Anthropic, 2025–2026):**
 - **Không dời đích:** plan đã duyệt mà Claude định xoá hoặc đổi chữ một tiêu chí "Done when" thì hook hỏi bạn. Tick `[x]` vẫn tự do.

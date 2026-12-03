@@ -388,6 +388,78 @@ def install_cli(_args) -> int:
     return 0
 
 
+# ── upgrade ─────────────────────────────────────────────────────────────────
+
+PLUGIN_ID = "keel@keel"
+
+
+def _keel_installs(claude: str) -> list:
+    out = subprocess.run([claude, "plugin", "list", "--json"], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit(f"keel: `claude plugin list --json` lỗi: {out.stderr.strip()}")
+    data = json.loads(out.stdout or "[]")
+    if isinstance(data, dict):
+        data = data.get("plugins", [])
+    return [i for i in data if i.get("id") == PLUGIN_ID]
+
+
+def upgrade(args) -> int:
+    """Pull the newest Keel into every place it is installed (user, project, local scopes)."""
+    import shutil
+    claude = shutil.which("claude")
+    if not claude:
+        print("keel: không tìm thấy lệnh `claude` trong PATH. Trong Claude Code gõ: "
+              "/plugin marketplace update keel rồi /plugin update keel@keel")
+        return 1
+    before = _keel_installs(claude)
+    if not before:
+        print(f"keel: chưa cài {PLUGIN_ID}. Cài: claude plugin install {PLUGIN_ID}")
+        return 1
+    steps = [(None, [claude, "plugin", "marketplace", "update", args.marketplace])]
+    skipped = []
+    for inst in before:
+        scope, project = inst.get("scope", "user"), inst.get("projectPath")
+        if scope in ("project", "local"):
+            if not project or not Path(project).is_dir():
+                skipped.append(f"{scope} ({project or '?'}): thư mục project không còn, bỏ qua")
+                continue
+        else:
+            project = None
+        steps.append((project, [claude, "plugin", "update", PLUGIN_ID, "--scope", scope]))
+    for cwd, cmd in steps:
+        shown = "claude " + " ".join(cmd[1:]) + (f"   (trong {cwd})" if cwd else "")
+        if args.dry_run:
+            print(shown)
+            continue
+        print(f"→ {shown}")
+        if subprocess.run(cmd, cwd=cwd).returncode != 0:
+            print(f"keel: lệnh trên lỗi, dừng lại. Chạy tay để xem chi tiết: {shown}")
+            return 1
+    for s in skipped:
+        print(f"  – {s}")
+    if args.dry_run:
+        return 0
+    old = {(i.get("scope"), i.get("projectPath")): i.get("version") for i in before}
+    print("\nKeel:")
+    for inst in _keel_installs(claude):
+        key = (inst.get("scope"), inst.get("projectPath"))
+        prev, now = old.get(key, "?"), inst.get("version", "?")
+        where = inst.get("scope") + (f" ({inst['projectPath']})" if inst.get("projectPath") else "")
+        print(f"  {where:40} {prev} → {now}" if prev != now else f"  {where:40} {now} (đã mới nhất)")
+        if inst.get("scope") == "user":
+            _repoint_launcher(Path(inst.get("installPath", "")) / "scripts" / "keel.py")
+    print("\nKhởi động lại Claude Code (hoặc gõ /reload-plugins) để dùng bản mới.")
+    return 0
+
+
+def _repoint_launcher(script: Path) -> None:
+    target = launcher_path()
+    if script.is_file() and target.is_file() and LAUNCHER_MARK in target.read_text(errors="ignore") \
+            and str(script) not in target.read_text(errors="ignore"):
+        target.write_text(f'#!/bin/sh\n{LAUNCHER_MARK}\nexec python3 "{script}" "$@"\n', encoding="utf-8")
+        print(f"  lệnh keel → {script}")
+
+
 # ── git pre-push hook ───────────────────────────────────────────────────────
 
 def prepush_cmd(args) -> int:
@@ -567,6 +639,10 @@ def main(argv=None) -> int:
     a = sub.add_parser("gate"); a.add_argument("mode", choices=["warn", "block", "off"])
     a.add_argument("--repo", action="store_true"); a.set_defaults(fn=gate)
     a = sub.add_parser("install-cli"); a.set_defaults(fn=install_cli)
+    a = sub.add_parser("upgrade", help="update Keel everywhere it is installed (marketplace + every scope)")
+    a.add_argument("--dry-run", action="store_true", help="only print the commands")
+    a.add_argument("--marketplace", default="keel")
+    a.set_defaults(fn=upgrade)
     a = sub.add_parser("prepush")
     a.add_argument("action", choices=["install", "uninstall", "status", "run"])
     a.add_argument("--chain", action="store_true", help="keep an existing pre-push hook and run it first")

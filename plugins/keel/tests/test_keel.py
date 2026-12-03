@@ -1529,5 +1529,84 @@ class SkillRulesTest(unittest.TestCase):
                     self.assertIn(needle, text)
 
 
+FAKE_CLAUDE = r"""#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+with open(os.environ["FAKE_CLAUDE_LOG"], "a") as fh:
+    fh.write(os.getcwd() + "|" + " ".join(a) + "\n")
+state = os.environ["FAKE_CLAUDE_STATE"]
+installs = json.load(open(state))
+if a[:3] == ["plugin", "list", "--json"]:
+    print(json.dumps(installs))
+elif a[:2] == ["plugin", "update"]:
+    scope = a[a.index("--scope") + 1]
+    for i in installs:
+        if i["scope"] == scope:
+            i["version"] = "0.9.0"
+            i["installPath"] = i["installPath"].rsplit("/", 1)[0] + "/0.9.0"
+    json.dump(installs, open(state, "w"))
+"""
+
+
+class UpgradeTest(RepoTestCase):
+    """0.9.0: `keel upgrade` refreshes the marketplace and every Keel install, then the launcher."""
+
+    def setUp(self):
+        super().setUp()
+        t = Path(self.tmp.name)
+        fakebin = t / "fakebin"
+        fakebin.mkdir()
+        (fakebin / "claude").write_text(FAKE_CLAUDE)
+        (fakebin / "claude").chmod(0o755)
+        self.cache = t / "cache" / "keel" / "keel"
+        (self.cache / "0.9.0" / "scripts").mkdir(parents=True)
+        (self.cache / "0.9.0" / "scripts" / "keel.py").write_text("")
+        self.project = t / "proj"
+        self.project.mkdir()
+        self.log = t / "claude.log"
+        self.statefile = t / "installs.json"
+        self.statefile.write_text(json.dumps([
+            {"id": "keel@keel", "version": "0.6.0", "scope": "user", "installPath": str(self.cache / "0.6.0")},
+            {"id": "keel@keel", "version": "0.7.1", "scope": "local", "installPath": str(self.cache / "0.7.1"),
+             "projectPath": str(self.project)},
+            {"id": "keel@keel", "version": "0.7.0", "scope": "project", "installPath": str(self.cache / "0.7.0"),
+             "projectPath": str(t / "gone")},
+            {"id": "other@x", "version": "1.0.0", "scope": "user", "installPath": "/x"}]))
+        self.env.update({"PATH": str(fakebin) + os.pathsep + os.environ["PATH"],
+                         "FAKE_CLAUDE_LOG": str(self.log), "FAKE_CLAUDE_STATE": str(self.statefile)})
+        launcher = Path(self.env["HOME"]) / ".local" / "bin" / "keel"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text(f'#!/bin/sh\n# keel-launcher\nexec python3 "{self.cache / "0.6.0" / "scripts" / "keel.py"}" "$@"\n')
+        self.launcher = launcher
+
+    def test_upgrades_every_install_in_its_project(self):
+        out = self.cli("upgrade")
+        self.assertEqual(0, out.returncode, out.stdout + out.stderr)
+        calls = self.log.read_text().splitlines()
+        args = [c.split("|", 1)[1] for c in calls]
+        self.assertLess(args.index("plugin marketplace update keel"), args.index("plugin update keel@keel --scope user"))
+        self.assertIn(f"{self.project}|plugin update keel@keel --scope local", calls)
+        self.assertNotIn("other@x", " ".join(args))
+        self.assertFalse(any("--scope project" in a for a in args))  # its project folder is gone
+        self.assertIn("0.6.0 → 0.9.0", out.stdout)
+        self.assertIn("0.7.1 → 0.9.0", out.stdout)
+        self.assertIn("gone", out.stdout)
+        self.assertIn(str(self.cache / "0.9.0" / "scripts" / "keel.py"), self.launcher.read_text())
+
+    def test_dry_run_changes_nothing(self):
+        out = self.cli("upgrade", "--dry-run")
+        self.assertEqual(0, out.returncode, out.stderr)
+        self.assertIn("claude plugin update keel@keel --scope user", out.stdout)
+        args = [c.split("|", 1)[1] for c in self.log.read_text().splitlines()]
+        self.assertEqual(["plugin list --json"], args)
+
+    def test_without_claude_cli_explains(self):
+        self.env["PATH"] = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep)
+                                           if not (Path(p) / "claude").exists())
+        out = self.cli("upgrade")
+        self.assertNotEqual(0, out.returncode)
+        self.assertIn("claude", out.stdout + out.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
