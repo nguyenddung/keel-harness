@@ -20,6 +20,9 @@ description: Evidence before claims. Before saying done, fixed, passing or deplo
 ## Keel's Stop hook
 If you end a turn after editing code you have not tested since, Keel stops you once with the list of files (and any test that was skipped, xfail-ed, `.only`-ed or deleted). Run the tests that cover them and report, or say in one line why no run is needed. Do not argue with the reminder or skip tests to quiet it.
 
+## When it keeps failing
+If the same check still fails after three rounds of fixes, stop: show the user the failing output, what you tried, and your best hypothesis. A fourth blind attempt costs more than the question.
+
 ## Subagent results
 Treat a subagent's "done" as a claim. Check its diff and re-run its verification before you report it.
 

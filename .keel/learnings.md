@@ -1,0 +1,9 @@
+# Learnings
+
+One line each: what the next session should know about this repo that the code does not show.
+
+- Test command: `python3 -m unittest discover -s plugins/keel/tests -q` from the repo root; the maintenance bot's own tests are `python3 -m unittest tools/test_maintain.py`.
+- After adding tests, skills or bumping the version, run `python3 tools/maintain.py --fix`: it syncs the counts and version in docs/HUONG-DAN.md and docs/kien-truc.html (the daily bot does the same and commits as github-actions[bot]).
+- PRs touching `.github/workflows/**` (Dependabot included) fail the keel-gate `policy` check until they carry the `keel-policy-change` label; the gate reads labels from the event payload, so "Re-run" alone does not pick up a new label.
+- Hook latency matters more than elegance: hooks start a fresh Python per tool call; keep new checks behind the import-free fast path in `keel_hook.py` main() and compare with `keel bench`.
+- GitHub scheduled workflows run hours late (the 08:00 ICT maintenance cron has fired between 00:00 and 06:00); do not treat a late run as broken.

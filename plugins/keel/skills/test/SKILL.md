@@ -14,7 +14,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
    `keel evidence record [--plan <plan-dir>] -- <test command>`
    It runs the command in the repo root, prints the output, and writes `.keel/evidence/latest.json` (exit code, HEAD sha, branch, dirty flag, output tail) plus an append-only `log.jsonl`.
 4. **Read the output.** Report: passed/failed/skipped counts, failures with file:line and the assertion, and anything newly skipped.
-5. **On failure:** do not re-run hoping for green. Diagnose with the debug skill. A flaky test is a bug: note it in the plan Log.
+5. **On failure:** do not re-run hoping for green. Diagnose with the debug skill. A flaky test is a bug: never skip it, add a sleep, or retry until it passes. Find the race; if you cannot, ask the user before quarantining it and write down why in the plan Log.
 6. Optional extra checks the project uses (lint, type check): run them too and report, e.g. `uv run ruff check .`, `uv run mypy`.
 
 ## Fast inner loop vs full evidence

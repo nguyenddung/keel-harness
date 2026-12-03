@@ -125,7 +125,7 @@ def pre_bash(payload: dict) -> int:
 
 
 # Substrings a pre-edit payload must contain for any rule below to apply (fast path).
-EDIT_MARKERS = ("config.json", "evidence", ".claude", ".git", ".ssh", "bashrc", "zshrc", "zshenv",
+EDIT_MARKERS = ("config.json", "evidence", "plan.md", ".claude", ".git", ".ssh", "bashrc", "zshrc", "zshenv",
                 "zprofile", "bash_profile", "bash_login", "/.profile")
 SHELL_RC = {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".zshenv", ".bash_login"}
 
@@ -158,6 +158,24 @@ def _edit_verdict(path) -> tuple:
     return (None, None, None)
 
 
+def _done_guard(path, tool_input: dict) -> tuple:
+    """Ask before an approved plan's Done criteria are dropped or reworded (moving the goalposts)."""
+    if path.name != "plan.md" or path.parent.parent.name != "plans" or \
+            path.parent.parent.parent.name != kl.KEEL_DIR:
+        return (None, None, None)
+    try:
+        old_text = path.read_text(encoding="utf-8")
+    except OSError:
+        return (None, None, None)
+    dropped = kl.dropped_done_items(old_text, tool_input)
+    if not dropped:
+        return (None, None, None)
+    shown = "; ".join(f"«{d[:80]}»" for d in dropped[:3]) + (" …" if len(dropped) > 3 else "")
+    return ("ask", "done-criteria-edit",
+            f"[keel] Plan {path.parent.name} đã duyệt: thao tác này xoá hoặc đổi tiêu chí Done {shown}. "
+            "Đánh dấu [x] thì không cần hỏi; đổi tiêu chí phải được bạn đồng ý.")
+
+
 def pre_edit(payload: dict) -> int:
     """Deny hand-written evidence; ask before Claude edits files that change its own oversight."""
     inp = payload.get("tool_input") or {}
@@ -169,6 +187,8 @@ def pre_edit(payload: dict) -> int:
         path = Path(payload.get("cwd") or ".") / path
     path = path.resolve()
     decision, rule, reason = _edit_verdict(path)
+    if not decision:
+        decision, rule, reason = _done_guard(path, inp)
     if decision:
         kl.audit_write({"event": "gate", "session": payload.get("session_id"),
                         "cwd": payload.get("cwd"), "rule": rule,
@@ -249,6 +269,11 @@ def session_start(payload: dict) -> int:
                          "keep notes in the plan Log; the safety guard still applies. "
                          "Move kept work to a feat/* branch with tests before shipping.")
         lines.append(f"Evidence: {'OK - ' if ok else ''}{msg}")
+        learned = kl.learnings_count(root)
+        if learned:
+            lines.append(f"Repo learnings: .keel/learnings.md ({learned} entries) — read it before "
+                         "non-trivial work here; add one line when you learn something about this repo "
+                         "that the code does not show.")
         plans = kl.active_plans(root)
         if plans:
             lines.append("Open plans: " + ", ".join(f"{n} [{s}]" for n, s in plans[:5]))

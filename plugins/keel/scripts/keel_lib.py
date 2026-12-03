@@ -387,6 +387,65 @@ def read_plan_status(plan_md: Path) -> str:
     return "unknown"
 
 
+def learnings_count(root: Path) -> int:
+    """Entries ("- " lines) in .keel/learnings.md, the repo's distilled lessons; 0 if absent."""
+    try:
+        text = (root / KEEL_DIR / "learnings.md").read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    return sum(1 for ln in text.splitlines() if ln.lstrip().startswith(("- ", "* ")))
+
+
+LOCKED_PLAN_STATUSES = ("approved", "in-progress")
+
+
+def plan_text_status(text: str) -> str:
+    for line in text.splitlines()[:30]:
+        if line.lower().startswith("status:"):
+            return line.split(":", 1)[1].strip().lower()
+    return "unknown"
+
+
+def done_items(text: str) -> list[str]:
+    """The "## Done when" checklist items, whitespace-normalised, checkbox state ignored."""
+    items, inside = [], False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("## "):
+            inside = s[3:].strip().lower().startswith("done")
+        elif inside and s[:5].lower() in ("- [ ]", "- [x]", "* [ ]", "* [x]"):
+            item = " ".join(s[5:].split())
+            if item:
+                items.append(item)
+    return items
+
+
+def apply_edit(text: str, tool_input: dict) -> str | None:
+    """The file text after an Edit / MultiEdit / Write, or None when it cannot be predicted."""
+    if "content" in tool_input:
+        return str(tool_input["content"])
+    edits = tool_input.get("edits")
+    if edits is None:
+        edits = [tool_input]
+    for e in edits:
+        old, new = e.get("old_string"), e.get("new_string")
+        if not isinstance(old, str) or not isinstance(new, str) or not old or old not in text:
+            return None  # the tool itself will reject this edit
+        text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def dropped_done_items(old_text: str, tool_input: dict) -> list[str]:
+    """Done items of an approved / in-progress plan that the edit removes or rewords."""
+    if plan_text_status(old_text) not in LOCKED_PLAN_STATUSES:
+        return []
+    new_text = apply_edit(old_text, tool_input)
+    if new_text is None:
+        return []
+    kept = set(done_items(new_text))
+    return [i for i in done_items(old_text) if i not in kept]
+
+
 def active_plans(root: Path) -> list[tuple[str, str]]:
     out = []
     base = plans_dir(root)

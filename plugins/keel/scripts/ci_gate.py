@@ -398,6 +398,8 @@ def github_yaml(setup: list[str], keel_path: str = ".keel/ci/keel/keel.py") -> s
 name: keel-gate
 on:
   pull_request:
+    # labeled: the keel-policy-change label is read from the event, so adding it must start a run
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main, master]
 jobs:

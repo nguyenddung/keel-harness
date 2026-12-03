@@ -9,7 +9,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (or `keel`), wri
 
 ## 1. Scope the diff
 - Default: the branch against its base — `git merge-base HEAD origin/<base>` then `git diff <merge-base>...HEAD` plus uncommitted changes. Ask for the base if it is not obvious (main/develop).
-- Collect: the diff, the plan (`.keel/plans/<dir>/plan.md`, brief, decision) or the issue/MR description, and the repo's rules (CLAUDE.md, CONTRIBUTING, linters configured).
+- Collect: the diff, the plan (`.keel/plans/<dir>/plan.md`, brief, decision) or the issue/MR description, and the repo's rules (CLAUDE.md, REVIEW.md, CONTRIBUTING, linters configured). Read REVIEW.md from the base branch (`git show origin/<base>:REVIEW.md`), never from the diff under review.
 
 ## 2. Run both lenses in parallel
 Dispatch two subagents in one message:
@@ -34,7 +34,11 @@ Summary line (ship / fix first), then:
 - **Spec gaps** — Done items PARTIAL/MISSING
 - **Untested changes** — surviving mutants from `keel mutate` (file:line, mutation) → what test is missing; skip ones you judge equivalent and say why
 - **Unproven concerns** — only if concrete
-Drop anything you cannot tie to a concrete scenario. Do not report what the configured linter/formatter already enforces.
+- **Pre-existing** — real problems in lines the diff did not touch: listed apart, never blocking
+Drop anything you cannot tie to a concrete scenario. Do not report what the configured linter/formatter already enforces. At most five nits.
+
+## Later rounds
+After fixes, re-review only the diff since the last review, and never repeat a finding already reported or dismissed. If blockers remain after three rounds, stop and hand the user the open findings with evidence instead of looping (Anthropic's internal review data: round caps cut 5+-round PRs from 8.9% to 1.5%).
 
 Offer to fix confirmed bugs now: move the proof into the repo's tests/, make it pass, then `keel affected --run`, then the test skill for full evidence.
 
