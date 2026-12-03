@@ -42,7 +42,7 @@ keel upgrade              # xem trước: keel upgrade --dry-run
 
 Rồi mở phiên Claude Code mới, hoặc gõ `/reload-plugins` trong phiên đang mở.
 
-Lệnh này chạy `claude plugin marketplace update keel`, rồi `claude plugin update keel@keel --scope …` cho từng chỗ cài (bản cài theo project thì chạy ngay trong thư mục project đó, project đã xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới.
+Lệnh này chạy `claude plugin marketplace update keel`, rồi `claude plugin update … --scope …` cho từng chỗ cài `keel@keel` và `keel-panel@keel` (bản cài theo project thì chạy ngay trong thư mục project đó, project đã xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới.
 
 **Xem đang chạy bản nào:**
 
@@ -79,12 +79,20 @@ keel                               # Keel CLI: Claude Code + banner, thanh trạ
 > /keel:go                             # "bước tiếp theo là gì?"
 ```
 
-Gõ `keel` thay cho `claude` để có giao diện Keel: banner trạng thái repo, thanh trạng thái `⚓ keel │ repo ⎇ nhánh │ ✓ test │ gate │ plan 2/5 │ model │ ctx%`, spinner tiếng Việt, output style `keel`, và profile model (`keel -P sonnet`, `keel -P deepseek`). Tuỳ biến bằng `keel cli init` (xem [mục 2.7](docs/HUONG-DAN.md#27-keel-cli-gõ-keel-thay-cho-claude)).
+Gõ `keel` thay cho `claude` để có giao diện Keel: banner dạng khung, thanh trạng thái khối màu, spinner tiếng Việt, output style `keel`, và profile model (`keel -P sonnet`, `keel -P deepseek`). Xem mục [Giao diện](#giao-diện).
 
 Ba công cụ cho độ kỹ và tốc độ:
 - `keel affected --run`: chỉ chạy test bị ảnh hưởng (theo đồ thị import Python), thay vì cả suite.
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
+
+**Mới ở 1.0.0 (giao diện):**
+- **Thanh trạng thái khối màu:** mỗi thông tin một khối nền màu; màu cho biết trạng thái (test fail đỏ, context quá 80% vàng, từ 90% đỏ), plan và context có thanh tiến độ `▰▰▱▱▱`. `NO_COLOR` hoặc `style: "classic"` vẫn ra dòng chữ cũ.
+- **4 theme:** `ocean` (mặc định), `forest`, `sunset`, `mono`. Xem trước và đổi bằng `keel cli theme [tên]`; truecolor khi terminal hỗ trợ, không thì 256 màu; khung và thanh tiến độ tự chọn sắc theo nền sáng/tối.
+- **Banner dạng khung** khi gõ `keel`: repo, nhánh, gate, test, plan với thanh tiến độ, task kế tiếp, gợi ý lệnh; thẳng hàng cả với chữ Việt.
+- **Thông báo hook cùng một dạng:** `⚓ KEEL ▸ CHẶN | GATE | HỎI | TEST…`, mỗi ý một dòng, dòng `→` cách xử lý.
+- **`keel-panel` (thử nghiệm):** plugin mod hiện checklist plan đang mở ngay trên ô nhập, tự cập nhật; `/keel-panel` ẩn/hiện. Cài: `claude plugin install keel-panel@keel`.
+- **Trang Release tự động:** push tag `v*` là GitHub tạo Release kèm ghi chú; `keel upgrade` cập nhật cả `keel-panel`.
 
 **Mới ở 0.9.1:** `keel upgrade`: một lệnh cập nhật Keel ở mọi scope đang cài.
 
@@ -109,6 +117,65 @@ Ba công cụ cho độ kỹ và tốc độ:
 - **pre-edit:** hỏi bạn trước khi Claude sửa `.claude/settings*.json`, `.git/`, `~/.ssh`, shell rc.
 
 Nhánh `spike/*`, `explore/*` hay `experiment/*` là **chế độ khám phá**: không gate, không bắt plan hay TDD; guard vẫn chạy. Hook đi đường nhanh: phần lớn lệnh Bash chỉ tốn khoảng **6ms** trên thời gian khởi động Python (0.3.0 tốn khoảng 65ms); đo bằng `keel bench`.
+
+## Giao diện
+
+Thanh trạng thái (cuối màn hình, luôn hiện), theme `ocean`:
+
+```
+ ⚓ KEEL  keel ⎇ main  ✓ test 996197c  ◆ warn  plan ▰▰▰▱▱ 3/5  Opus 5.5  ctx ▰▰▱▱▱▱ 34%  $0.42
+```
+
+Mỗi đoạn là một khối nền màu: khối test xanh lá khi evidence khớp HEAD, đỏ khi chưa test hoặc fail; khối context vàng khi quá 80%, đỏ từ 90%; gate `◆ warn` vàng, `◇ khám phá` trên nhánh `spike/*`.
+
+Banner khi gõ `keel`:
+
+```
+╭───────────────────────────────────────────────────────╮
+│ ⚓ K E E L   1.0.0                                    │
+│                                                       │
+│ repo   keel ⎇ main    gate ◆ warn                     │
+│ test   ✓ 996197c                                      │
+│ plan   261203-ui-1.0  ▰▰▰▰▰▰▱▱▱▱ 4/6                  │
+│ tiếp   T5 — plugin keel-panel (mod)                   │
+│ model  Claude (theo cài đặt của bạn)                  │
+│                                                       │
+│ /keel:go <việc>  ·  keel upgrade  ·  keel cli theme   │
+╰───────────────────────────────────────────────────────╯
+```
+
+**Đổi theme:**
+
+```bash
+keel cli theme            # xem trước cả 4 theme ngay trong terminal
+keel cli theme sunset     # ocean · forest · sunset · mono
+```
+
+Tuỳ chỉnh trong `~/.config/keel/cli.json` (`keel cli init` tạo file mẫu):
+
+| Khoá | Giá trị | Tác dụng |
+|---|---|---|
+| `theme` | `ocean` · `forest` · `sunset` · `mono` | bảng màu |
+| `background` | `auto` · `dark` · `light` | sắc của khung và thanh tiến độ; `auto` đoán từ `COLORFGBG` |
+| `color_depth` | `auto` · `truecolor` · `256` | `auto` dùng truecolor khi `COLORTERM=truecolor` |
+| `statusline.style` | `blocks` · `classic` | `classic` là dòng chữ cũ `⚓ keel │ … │ …` |
+| `statusline.items` | `brand, repo, evidence, gate, plan, model, context, cost, effort` | chọn và sắp xếp các khối |
+
+**Bảng plan trên ô nhập (`keel-panel`, thử nghiệm):**
+
+```bash
+claude plugin install keel-panel@keel     # một lần; keel upgrade sẽ cập nhật nó cùng Keel
+```
+
+Mở phiên mới, plan đang mở hiện thành checklist ngay trên ô nhập (`✔` xong, `▸` đang làm, `○` chưa làm), tự cập nhật khi Claude tick task. Gõ `/keel-panel` để ẩn/hiện. Cần Claude Code ≥ 2.1.287.
+
+**Thông báo của hook** cùng một dạng:
+
+```
+⚓ KEEL ▸ GATE
+  ! Keel ship gate: no test evidence for HEAD.
+  → gate warn theo default: vẫn cho chạy
+```
 
 ## Quy trình
 
@@ -236,7 +303,8 @@ claude --plugin-dir plugins/keel plugin details keel    # thành phần + chi ph
 2. Tăng `version` ở **cả hai** file `plugins/keel/.claude-plugin/plugin.json` và `.claude-plugin/marketplace.json` (2 chỗ). Không tăng thì máy khác chạy `keel upgrade` sẽ không thấy bản mới.
 3. `python3 tools/maintain.py --fix`: đồng bộ số test/skill và version trong docs.
 4. Thêm mục "Mới ở x.y.z" trong README, commit, merge vào `main`, push.
-5. Trên mỗi máy: `keel upgrade`.
+5. Gắn tag và push: `git tag -a vX.Y.Z -m "Keel X.Y.Z" && git push origin vX.Y.Z`. Workflow `release` tự tạo trang Release trên GitHub, ghi chú lấy từ mục "Mới ở X.Y.Z" của README.
+6. Trên mỗi máy: `keel upgrade`.
 
 Cấu trúc:
 
@@ -248,6 +316,7 @@ plugins/keel/
   agents/*.md                implementer, spec-reviewer, standards-reviewer, bug-prover
   hooks/hooks.json           đăng ký hook
   hooks/keel_hook.py         entry point: pre-bash | pre-edit | session-start | stop | audit
+  scripts/themes.py          bảng màu, truecolor/256, đo độ rộng chữ
   scripts/guard_rules.py     luật đánh giá lệnh Bash
   scripts/keel_lib.py        config, git, evidence, plan, audit
   scripts/keel.py            CLI
@@ -263,7 +332,9 @@ plugins/keel/
   output-styles/keel.md      output style
   templates/plan.md
   tests/test_keel.py
+plugins/keel-panel/          mod: bảng plan trên ô nhập (hooks/register.tsx, test: claude plugin test)
 tools/maintain.py            bot bảo trì (đồng bộ docs, dọn nhánh)
+tools/release_notes.py       ghi chú Release từ README (workflow release)
 .keel/learnings.md           sổ bài học của chính repo Keel
 ```
 
@@ -271,6 +342,7 @@ tools/maintain.py            bot bảo trì (đồng bộ docs, dọn nhánh)
 
 - **`maintenance`** (GitHub Actions, 08:00 mỗi ngày): đồng bộ số skill/agent/test/version trong docs, nâng version trong `marketplace.json` (không bao giờ hạ), gỡ file rác bị track, chạy `keel ci check`, rồi commit `chore(maintenance): …` lên `main`. Bot cũng xoá các nhánh đã merge quá 3 ngày. Code của bot nằm ở `tools/maintain.py`, có test riêng.
 - **Dependabot**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các GitHub Action.
+- **`release`**: push tag `v*` → trang Release trên GitHub, ghi chú lấy từ README; tag cũ chưa có Release được tạo bù.
 
 **Duyệt PR của Dependabot:** PR sửa `.github/workflows`, nên `keel-gate` báo đỏ ở mục `policy` cho tới khi bạn duyệt:
 1. Đọc release notes của action (link có trong PR), nhất là các bản lên số lớn (v4 → v7).

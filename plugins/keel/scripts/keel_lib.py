@@ -387,6 +387,14 @@ def read_plan_status(plan_md: Path) -> str:
     return "unknown"
 
 
+def notice(kind: str, items: list, fix: str | None = None, mark: str = "!") -> str:
+    """One shape for every Keel message: `⚓ KEEL ▸ KIND`, one line per item, then `→ fix`."""
+    lines = [f"⚓ KEEL ▸ {kind}"] + [f"  {mark} {it}" for it in items]
+    if fix:
+        lines.append(f"  → {fix}")
+    return "\n".join(lines)
+
+
 def learnings_count(root: Path) -> int:
     """Entries ("- " lines) in .keel/learnings.md, the repo's distilled lessons; 0 if absent."""
     try:

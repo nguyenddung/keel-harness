@@ -27,17 +27,21 @@ COLORS = {"reset": "\033[0m", "dim": "\033[2m", "bold": "\033[1m", "red": "\033[
 
 
 def _cli_config() -> dict:
+    """The whole ~/.config/keel/cli.json (theme, background, statusline…), or {}."""
     try:
         with open(kl.user_config_path().parent / "cli.json", encoding="utf-8") as fh:
             data = json.load(fh)
-        return data.get("statusline") or {} if isinstance(data, dict) else {}
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def render(payload: dict, conf: dict | None = None) -> str:
-    conf = conf if conf is not None else _cli_config()
+def render(payload: dict, cli: dict | None = None) -> str:
+    cli = cli if cli is not None else _cli_config()
+    conf = cli.get("statusline") or {}
     use_color = conf.get("color", True) and not os.environ.get("NO_COLOR")
+    if use_color and conf.get("style", "blocks") == "blocks":
+        return render_blocks(payload, cli, conf)
     c = (lambda name, s: f"{COLORS[name]}{s}{COLORS['reset']}") if use_color else (lambda name, s: s)
     sep = c("dim", " │ ")
     cwd = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
@@ -89,6 +93,62 @@ def render(payload: dict, conf: dict | None = None) -> str:
             if lvl:
                 parts.append(c("dim", f"effort {lvl}"))
     return sep.join(parts)
+
+
+def render_blocks(payload: dict, cli: dict, conf: dict) -> str:
+    """Coloured blocks, one per item; the block's colour carries its state."""
+    import themes
+    theme, depth = cli.get("theme") or themes.DEFAULT, themes.color_depth(cli)
+
+    def seg(key, text, bold=False):
+        return themes.seg(theme, key, text, depth, bold)
+    cwd = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
+    root = kl.repo_root(cwd)
+    cfg = kl.load_config(root)
+    blocks: list[str] = []
+    for item in conf.get("items") or DEFAULT_ITEMS:
+        if item == "brand":
+            on = cfg.get("enabled", True)
+            blocks.append(seg("brand" if on else "bad", conf.get("brand", "⚓ KEEL") + ("" if on else " tắt"), True))
+        elif item == "repo" and root:
+            blocks.append(seg("repo", f"{root.name} ⎇ {kl.current_branch(root) or 'detached'}"))
+        elif item == "evidence" and root:
+            ev = kl.latest_evidence(root)
+            head = kl.head_sha_fast(root)
+            if ev and head and ev.get("head") == head and ev.get("exit_code") == 0 and not ev.get("dirty"):
+                blocks.append(seg("ok", f"✓ test {head[:7]}"))
+            elif ev and ev.get("exit_code") not in (0, None) and ev.get("head") == head:
+                blocks.append(seg("bad", "✗ test fail"))
+            else:
+                blocks.append(seg("bad", "✗ chưa test"))
+        elif item == "gate" and root:
+            mode, src = kl.gate_mode_for(cfg, kl.current_branch(root))
+            if mode == "off" and src.startswith("branch_modes"):
+                blocks.append(seg("ctx", "◇ khám phá"))
+            else:
+                blocks.append(seg({"warn": "gate", "block": "brand"}.get(mode, "ctx"), f"◆ {mode}"))
+        elif item == "plan" and root:
+            prog = kl.plan_progress(root)
+            if prog and prog[2]:
+                blocks.append(seg("plan", f"plan {themes.bar(prog[1], prog[2])} {prog[1]}/{prog[2]}"))
+        elif item == "model":
+            name = (payload.get("model") or {}).get("display_name")
+            if name:
+                blocks.append(seg("model", name))
+        elif item == "context":
+            pct = (payload.get("context_window") or {}).get("used_percentage")
+            if isinstance(pct, (int, float)):
+                key = "ctx" if pct < 80 else "gate" if pct < 90 else "bad"
+                blocks.append(seg(key, f"ctx {themes.bar(round(pct), 100, 6)} {pct:.0f}%"))
+        elif item == "cost":
+            usd = (payload.get("cost") or {}).get("total_cost_usd")
+            if isinstance(usd, (int, float)) and usd > 0:
+                blocks.append(seg("ctx", f"${usd:.2f}"))
+        elif item == "effort":
+            lvl = (payload.get("effort") or {}).get("level")
+            if lvl:
+                blocks.append(seg("ctx", f"effort {lvl}"))
+    return "".join(blocks)
 
 
 def main() -> int:

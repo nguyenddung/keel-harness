@@ -391,6 +391,7 @@ def install_cli(_args) -> int:
 # ── upgrade ─────────────────────────────────────────────────────────────────
 
 PLUGIN_ID = "keel@keel"
+PLUGIN_IDS = (PLUGIN_ID, "keel-panel@keel")   # everything this marketplace ships
 
 
 def _keel_installs(claude: str) -> list:
@@ -400,7 +401,7 @@ def _keel_installs(claude: str) -> list:
     data = json.loads(out.stdout or "[]")
     if isinstance(data, dict):
         data = data.get("plugins", [])
-    return [i for i in data if i.get("id") == PLUGIN_ID]
+    return [i for i in data if i.get("id") in PLUGIN_IDS]
 
 
 def upgrade(args) -> int:
@@ -425,7 +426,7 @@ def upgrade(args) -> int:
                 continue
         else:
             project = None
-        steps.append((project, [claude, "plugin", "update", PLUGIN_ID, "--scope", scope]))
+        steps.append((project, [claude, "plugin", "update", inst["id"], "--scope", scope]))
     for cwd, cmd in steps:
         shown = "claude " + " ".join(cmd[1:]) + (f"   (trong {cwd})" if cwd else "")
         if args.dry_run:
@@ -439,14 +440,15 @@ def upgrade(args) -> int:
         print(f"  – {s}")
     if args.dry_run:
         return 0
-    old = {(i.get("scope"), i.get("projectPath")): i.get("version") for i in before}
+    old = {(i.get("id"), i.get("scope"), i.get("projectPath")): i.get("version") for i in before}
     print("\nKeel:")
     for inst in _keel_installs(claude):
-        key = (inst.get("scope"), inst.get("projectPath"))
+        key = (inst.get("id"), inst.get("scope"), inst.get("projectPath"))
         prev, now = old.get(key, "?"), inst.get("version", "?")
-        where = inst.get("scope") + (f" ({inst['projectPath']})" if inst.get("projectPath") else "")
+        where = inst["id"].split("@")[0] + " · " + inst.get("scope") + \
+            (f" ({inst['projectPath']})" if inst.get("projectPath") else "")
         print(f"  {where:40} {prev} → {now}" if prev != now else f"  {where:40} {now} (đã mới nhất)")
-        if inst.get("scope") == "user":
+        if inst.get("scope") == "user" and inst.get("id") == PLUGIN_ID:
             _repoint_launcher(Path(inst.get("installPath", "")) / "scripts" / "keel.py")
     print("\nKhởi động lại Claude Code (hoặc gõ /reload-plugins) để dùng bản mới.")
     return 0
@@ -677,9 +679,11 @@ def main(argv=None) -> int:
     a.add_argument("--json", action="store_true")
     a.set_defaults(fn=proof_cmd)
     a = sub.add_parser("cli", help="customise the Keel CLI look (status line, spinner, profiles)")
-    a.add_argument("action", choices=["init", "show"])
+    a.add_argument("action", choices=["init", "show", "theme"])
+    a.add_argument("name", nargs="?", help="theme: ocean | forest | sunset | mono")
     a.add_argument("--force", action="store_true")
     a.set_defaults(fn=lambda a: __import__("cli_launch").cli_init(a.force) if a.action == "init"
+                   else __import__("cli_launch").cli_theme(a.name) if a.action == "theme"
                    else __import__("cli_launch").cli_show())
     a = sub.add_parser("ci", help="hard gate for CI: keel ci check | keel ci init")
     a.add_argument("action", choices=["check", "init"])

@@ -1,0 +1,10 @@
+{
+  "name": "keel-panel",
+  "version": "1.0.0",
+  "description": "Keel plan panel: the open Keel plan's tasks as a live checklist above the prompt (/keel-panel toggles it).",
+  "author": {
+    "name": "dungnd64"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -25,6 +25,9 @@ PLUGIN = SCRIPTS.parent
 DEFAULT_CLI: dict = {
     "banner": True,
     "accent": "cyan",
+    "theme": "ocean",            # ocean | forest | sunset | mono  (keel cli theme)
+    "background": "auto",        # auto | dark | light: terminal background, picks the accent shade
+    "color_depth": "auto",       # auto | truecolor | 256
     "profile": "default",
     "profiles": {
         "default": {"label": "Claude (theo cài đặt của bạn)"},
@@ -43,6 +46,7 @@ DEFAULT_CLI: dict = {
     },
     "statusline": {
         "enabled": True,
+        "style": "blocks",       # blocks | classic
         "items": ["brand", "repo", "evidence", "gate", "plan", "model", "context", "cost"],
         "color": True,
         "refresh_seconds": None,
@@ -132,9 +136,78 @@ def resolve_profile(cli: dict, name: str | None) -> tuple[str, dict, dict, list[
     return name, prof, env, args
 
 
-def banner(cli: dict, profile: str, prof: dict, model_arg: str | None) -> str:
+def banner(cli: dict, profile: str, prof: dict, model_arg: str | None, color: bool | None = None) -> str:
+    tty = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
+    if tty:
+        return banner_box(cli, profile, prof, model_arg)
+    return banner_plain(cli, profile, prof, model_arg, tty)
+
+
+def banner_box(cli: dict, profile: str, prof: dict, model_arg: str | None) -> str:
+    """The framed banner: repo state, plan progress, next task, command hints."""
+    import themes
+    theme, depth = cli.get("theme") or themes.DEFAULT, themes.color_depth(cli)
+    acc = themes.accent(theme, themes.background(cli))
+    th = themes.get(theme)
+
+    def a(s, bold=False):
+        return themes.fg(acc, s, depth, bold)
+
+    def dim(s):
+        return f"\033[2m{s}\033[0m"
+
+    def col(key, s):
+        return themes.fg(th[key][0], s, depth)
+    rows: list[tuple[str, str]] = []   # (plain text for width, coloured text)
+
+    def row(label, plain, coloured=None):
+        rows.append((f"{label:5}  {plain}" if label else plain,
+                     (dim(f"{label:5}") + "  " + (coloured or plain)) if label else (coloured or plain)))
+    root = kl.repo_root(Path.cwd())
+    title = f"⚓ K E E L   {plugin_version()}"
+    rows.append((title, a("⚓ K E E L", True) + "   " + dim(plugin_version())))
+    rows.append(("", ""))
+    if root:
+        cfg = kl.load_config(root)
+        branch = kl.current_branch(root) or "detached"
+        mode, src = kl.gate_mode_for(cfg, branch)
+        gate = "◇ khám phá" if mode == "off" and src.startswith("branch_modes") else f"◆ {mode}"
+        repo = f"{root.name} ⎇ {branch}"
+        row("repo", f"{repo}    gate {gate}", f"{repo}    {dim('gate')} {col('gate', gate)}")
+        ok, _ = kl.evidence_verdict(root) if (root / kl.KEEL_DIR).exists() else (False, "")
+        head = (kl.head_sha_fast(root) or "")[:7]
+        test = f"✓ {head}" if ok else "✗ chưa test"
+        row("test", test, col("ok" if ok else "bad", test))
+        if not cfg.get("enabled", True):
+            row("", "Keel đang TẮT", col("bad", "Keel đang TẮT"))
+        nxt = kl.next_task(root)
+        if nxt:
+            name, done, total, task = nxt
+            plan = f"{name}  {themes.bar(done, total, 10)} {done}/{total}"
+            row("plan", plan, f"{name}  {a(themes.bar(done, total, 10))} {done}/{total}")
+            if task:
+                row("tiếp", task)
+        if not kl.project_config_path(root).exists():
+            row("", "repo chưa thiết lập: chạy keel init", col("gate", "repo chưa thiết lập: chạy keel init"))
+    label = prof.get("label", profile) + (f" · {model_arg}" if model_arg else "")
+    row("model", label)
+    rows.append(("", ""))
+    hint = "/keel:go <việc>  ·  keel upgrade  ·  keel cli theme"
+    rows.append((hint, dim(hint)))
+
+    cols = shutil.get_terminal_size((80, 24)).columns
+    inner = max(50, min(max(themes.display_width(p) for p, _ in rows) + 2, cols - 6))
+    out = [a("╭" + "─" * (inner + 2) + "╮")]
+    for plain, coloured in rows:
+        fitted = themes.fit(plain, inner)
+        body = coloured + fitted[len(plain):] if fitted.startswith(plain) else fitted
+        out.append(a("│") + " " + body + " " + a("│"))
+    out.append(a("╰" + "─" * (inner + 2) + "╯"))
+    return "\n".join(out) + "\n"
+
+
+def banner_plain(cli: dict, profile: str, prof: dict, model_arg: str | None, tty: bool) -> str:
     color = ANSI.get(cli.get("accent", "cyan"), "36")
-    tty = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     b = (lambda s: f"\033[1;{color}m{s}\033[0m") if tty else (lambda s: s)
     d = (lambda s: f"\033[2m{s}\033[0m") if tty else (lambda s: s)
     root = kl.repo_root(Path.cwd())
@@ -211,7 +284,7 @@ def launch(argv: list[str]) -> int:
 CLI_TEMPLATE_NOTE = (
     "Cấu hình giao diện Keel CLI. Sửa rồi chạy lại `keel`. Khoá bắt đầu bằng _ là ghi chú. "
     "statusline.items: brand, repo, evidence, gate, plan, model, context, cost, effort. "
-    "accent: cyan|blue|green|magenta|yellow|red. Profile có base_url dùng API tương thích Anthropic; "
+    "theme: ocean|forest|sunset|mono (keel cli theme). accent (banner kiểu cũ): cyan|blue|green|magenta|yellow|red. Profile có base_url dùng API tương thích Anthropic; "
     "key đọc từ biến môi trường key_env."
 )
 
@@ -225,6 +298,37 @@ def cli_init(force: bool) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"đã ghi {path}")
+    return 0
+
+
+def cli_theme(name: str | None) -> int:
+    """List the themes with a preview, or set the default one in cli.json."""
+    import themes
+    path = cli_config_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data = data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        data = {}
+    if name:
+        if name not in themes.THEMES:
+            print(f"keel: không có theme '{name}'. Có: {', '.join(themes.names())}")
+            return 1
+        data["theme"] = name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"theme: {name} ({themes.THEMES[name]['label']}). Mở phiên mới hoặc chạy lại `keel` để thấy.")
+        return 0
+    cli = load_cli_config()
+    current = cli.get("theme") or themes.DEFAULT
+    depth = themes.color_depth(cli)
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    for key, th in themes.THEMES.items():
+        mark = "●" if key == current else "○"
+        print(f"{mark} {key:7} {th['label']} · {th['desc']}")
+        if color:
+            print("  " + themes.preview(key, depth))
+    print(f"\nĐổi: keel cli theme <tên>   (màu: {depth}, nền: {themes.background(cli)})")
     return 0
 
 

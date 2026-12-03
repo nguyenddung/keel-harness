@@ -5,14 +5,21 @@
   },
   "metadata": {
     "description": "Keel — a personal SDLC harness for Claude Code: plan → cook → test → ship, with safety hooks and an audit log.",
-    "version": "0.9.1"
+    "version": "1.0.0"
   },
   "plugins": [
     {
       "name": "keel",
       "source": "./plugins/keel",
       "description": "SDLC discipline for Claude Code: alignment interview, plans as files, TDD implementation, recorded test evidence, two-lens review, safety hooks and a JSONL audit log.",
-      "version": "0.9.1",
+      "version": "1.0.0",
+      "category": "development"
+    },
+    {
+      "name": "keel-panel",
+      "source": "./plugins/keel-panel",
+      "description": "Keel plan panel (mod, experimental): the open Keel plan's tasks as a live checklist above the prompt. /keel-panel toggles it. Needs Claude Code ≥ 2.1.287.",
+      "version": "1.0.0",
       "category": "development"
     }
   ]

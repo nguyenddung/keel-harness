@@ -1,0 +1,51 @@
+# GitHub Release for every Keel version tag.
+# Push a tag (git tag -a v1.0.0 -m "…" && git push origin v1.0.0) → a Release named
+# "Keel 1.0.0" whose notes are the README's "Mới ở 1.0.0" section plus install/upgrade steps.
+# Older v* tags without a Release get one in the same run (never marked latest).
+# Actions → release → Run workflow re-creates the notes of every tag.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # The notes script and README come from the default branch, so older tags
+      # (made before tools/release_notes.py existed) still get proper notes.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Create or refresh releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSHED: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          for tag in $(git tag -l 'v*' --sort=v:refname); do
+            notes="$RUNNER_TEMP/$tag.md"
+            python3 tools/release_notes.py "${tag#v}" > "$notes"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              if [ "$tag" = "$PUSHED" ] || [ -z "$PUSHED" ]; then
+                gh release edit "$tag" --title "Keel ${tag#v}" --notes-file "$notes"
+                echo "cập nhật $tag" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            elif [ "$tag" = "$PUSHED" ]; then
+              gh release create "$tag" --verify-tag --latest --title "Keel ${tag#v}" --notes-file "$notes"
+              echo "tạo $tag (latest)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              gh release create "$tag" --verify-tag --latest=false --title "Keel ${tag#v}" --notes-file "$notes"
+              echo "tạo $tag" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

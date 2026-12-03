@@ -110,15 +110,15 @@ def pre_bash(payload: dict) -> int:
                         "verdict": "deny" if f in deny else ("warn" if f in soft else "off")}, cfg)
 
     if deny:
-        reason = "\n".join(f"- {f.message}" for f in deny + soft)
+        reason = kl.notice("CHẶN", [f.message for f in deny + soft], mark="✘")
         _emit({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": "deny",
-                                      "permissionDecisionReason": f"[keel]\n{reason}"}})
+                                      "permissionDecisionReason": reason}})
         return 0
     if soft:
-        text = "[keel] " + " | ".join(f.message for f in soft)
-        if any(f.level == gr.GATE for f in soft):
-            text += f" (gate {mode} theo {mode_src}: vẫn cho chạy)"
+        is_gate = any(f.level == gr.GATE for f in soft)
+        text = kl.notice("GATE" if is_gate else "CẢNH BÁO", [f.message for f in soft],
+                         f"gate {mode} theo {mode_src}: vẫn cho chạy" if is_gate else None)
         _emit({"systemMessage": text,
                "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}})
     return 0
@@ -193,6 +193,8 @@ def pre_edit(payload: dict) -> int:
         kl.audit_write({"event": "gate", "session": payload.get("session_id"),
                         "cwd": payload.get("cwd"), "rule": rule,
                         "level": decision, "verdict": decision})
+        reason = kl.notice("CHẶN" if decision == "deny" else "HỎI", [reason.removeprefix("[keel] ")],
+                           mark="✘" if decision == "deny" else "?")
         _emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                       "permissionDecisionReason": reason}})
     return 0
@@ -298,8 +300,8 @@ def session_start(payload: dict) -> int:
                      f"{last['error']}). Hooks fail open, so some protection may be off; "
                      "tell the user and suggest `keel doctor`.")
         out["hookSpecificOutput"]["additionalContext"] = "\n".join(lines)
-        out["systemMessage"] = (f"[keel] ⚠ {len(errors)} lỗi hook trong 24h qua (gần nhất: {last['hook']}). "
-                                "Một phần bảo vệ có thể đang không chạy: xem `keel doctor`.")
+        out["systemMessage"] = kl.notice("LỖI", [f"{len(errors)} lỗi hook trong 24h qua (gần nhất: {last['hook']}); "
+                                                 "một phần bảo vệ có thể đang không chạy"], "xem `keel doctor`")
     _emit(out)
     return 0
 

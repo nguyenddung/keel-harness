@@ -124,5 +124,46 @@ class MaintainTest(unittest.TestCase):
             self.assertIn(kept, heads)
 
 
+class ReleaseNotesTest(unittest.TestCase):
+    """release_notes.py: the README's "Mới ở x.y.z" section becomes the GitHub Release body."""
+
+    README = """# Keel
+
+**Mới ở 1.0.0 (giao diện):**
+- Thanh trạng thái khối màu.
+- Bảng plan.
+
+**Mới ở 0.9.1:** `keel upgrade`: một lệnh cập nhật.
+
+**Mới ở 0.9.0 (học từ Anthropic):**
+- Không dời đích.
+
+Nhánh `spike/*` là chế độ khám phá.
+
+## Quy trình
+"""
+
+    def notes(self, version):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import release_notes
+        return release_notes.notes(self.README, version)
+
+    def test_list_section(self):
+        text = self.notes("1.0.0")
+        self.assertIn("- Thanh trạng thái khối màu.", text)
+        self.assertIn("- Bảng plan.", text)
+        self.assertNotIn("0.9.1", text.split("## Cài")[0])
+        self.assertIn("keel upgrade", text)            # footer tells people how to get it
+
+    def test_single_line_and_last_section(self):
+        self.assertIn("`keel upgrade`: một lệnh cập nhật.", self.notes("0.9.1"))
+        last = self.notes("0.9.0")
+        self.assertIn("- Không dời đích.", last)
+        self.assertNotIn("spike", last)
+
+    def test_unknown_version_still_gives_notes(self):
+        self.assertIn("keel upgrade", self.notes("9.9.9"))
+
+
 if __name__ == "__main__":
     unittest.main()

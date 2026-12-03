@@ -1571,6 +1571,7 @@ class UpgradeTest(RepoTestCase):
              "projectPath": str(self.project)},
             {"id": "keel@keel", "version": "0.7.0", "scope": "project", "installPath": str(self.cache / "0.7.0"),
              "projectPath": str(t / "gone")},
+            {"id": "keel-panel@keel", "version": "1.0.0", "scope": "user", "installPath": str(t / "panel" / "1.0.0")},
             {"id": "other@x", "version": "1.0.0", "scope": "user", "installPath": "/x"}]))
         self.env.update({"PATH": str(fakebin) + os.pathsep + os.environ["PATH"],
                          "FAKE_CLAUDE_LOG": str(self.log), "FAKE_CLAUDE_STATE": str(self.statefile)})
@@ -1586,6 +1587,7 @@ class UpgradeTest(RepoTestCase):
         args = [c.split("|", 1)[1] for c in calls]
         self.assertLess(args.index("plugin marketplace update keel"), args.index("plugin update keel@keel --scope user"))
         self.assertIn(f"{self.project}|plugin update keel@keel --scope local", calls)
+        self.assertIn("plugin update keel-panel@keel --scope user", args)
         self.assertNotIn("other@x", " ".join(args))
         self.assertFalse(any("--scope project" in a for a in args))  # its project folder is gone
         self.assertIn("0.6.0 → 0.9.0", out.stdout)
@@ -1606,6 +1608,152 @@ class UpgradeTest(RepoTestCase):
         out = self.cli("upgrade")
         self.assertNotEqual(0, out.returncode)
         self.assertIn("claude", out.stdout + out.stderr)
+
+
+class ThemeTest(RepoTestCase):
+    """1.0.0: colour themes for the status line and banner."""
+
+    def setUp(self):
+        super().setUp()
+        import themes
+        self.th = themes
+
+    def test_palette_and_colour_math(self):
+        self.assertEqual(["ocean", "forest", "sunset", "mono"], self.th.names())
+        self.assertEqual(16, self.th.to256("#000000"))
+        self.assertEqual(231, self.th.to256("#ffffff"))
+        tc = self.th.seg("ocean", "ok", "x", depth="truecolor")
+        self.assertIn("48;2;46;139;87", tc)
+        self.assertTrue(tc.endswith("\033[0m"))
+        self.assertIn("48;5;", self.th.seg("ocean", "ok", "x", depth="256"))
+        self.assertEqual(" x ", self.th.strip_ansi(tc))
+
+    def test_depth_and_background_detection(self):
+        self.assertEqual("truecolor", self.th.color_depth({}, {"COLORTERM": "truecolor"}))
+        self.assertEqual("256", self.th.color_depth({}, {}))
+        self.assertEqual("256", self.th.color_depth({"color_depth": "256"}, {"COLORTERM": "24bit"}))
+        self.assertEqual("light", self.th.background({}, {"COLORFGBG": "0;15"}))
+        self.assertEqual("dark", self.th.background({}, {"COLORFGBG": "15;0"}))
+        self.assertEqual("dark", self.th.background({}, {}))
+        self.assertEqual("light", self.th.background({"background": "light"}, {"COLORFGBG": "15;0"}))
+        self.assertNotEqual(self.th.accent("ocean", "dark"), self.th.accent("ocean", "light"))
+
+    def test_cli_theme_lists_and_sets(self):
+        out = self.cli("cli", "theme")
+        self.assertEqual(0, out.returncode, out.stderr)
+        for name in ("ocean", "forest", "sunset", "mono"):
+            self.assertIn(name, out.stdout)
+        self.assertIn("● ocean", self.th.strip_ansi(out.stdout))
+        self.assertEqual(0, self.cli("cli", "theme", "forest").returncode)
+        cfg = json.loads((Path(self.tmp.name) / "cfg" / "keel" / "cli.json").read_text())
+        self.assertEqual("forest", cfg["theme"])
+        self.assertIn("● forest", self.th.strip_ansi(self.cli("cli", "theme").stdout))
+        self.assertNotEqual(0, self.cli("cli", "theme", "neon").returncode)
+
+
+class StatuslineBlocksTest(RepoTestCase):
+    """1.0.0: the block-style status line (default when colour is on)."""
+
+    def line(self, payload, **env):
+        proc = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "statusline.py")],
+                              input=json.dumps(payload), capture_output=True, text=True,
+                              env={**{k: v for k, v in self.env.items() if k != "NO_COLOR"},
+                                   "COLORTERM": "truecolor", **env})
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        return proc.stdout.rstrip("\n")
+
+    def setUp(self):
+        super().setUp()
+        import themes
+        self.strip = themes.strip_ansi
+        plan = self.root / ".keel" / "plans" / "261203-x" / "plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# X\n\nStatus: in-progress\n\n- [x] T1\n- [ ] T2\n- [ ] T3\n")
+        self.base = {"workspace": {"current_dir": str(self.root)}, "model": {"display_name": "Opus 5.5"},
+                     "cost": {"total_cost_usd": 0.42}}
+
+    def test_blocks_carry_state_in_colour(self):
+        out = self.line({**self.base, "context_window": {"used_percentage": 41.6}})
+        self.assertIn("48;2;11;79;108", out)                       # ocean brand block
+        plain = self.strip(out)
+        for part in (" ⚓ KEEL ", " repo ⎇ feat/x ", " ✗ chưa test ", " ◆ warn ", " plan ▰▰▱▱▱ 1/3 ",
+                     " Opus 5.5 ", " ctx ▰▰▰▱▱▱ 42% ", "$0.42"):
+            self.assertIn(part, plain)
+        self.assertIn("48;2;178;58;72", out)                       # untested → red block
+        self.assertIn("48;2;36;50;61", out)                        # context fine → neutral block
+        self.assertIn("48;2;201;138;27", self.line({**self.base, "context_window": {"used_percentage": 85}}))
+        hot = self.line({**self.base, "context_window": {"used_percentage": 95}})
+        self.assertGreaterEqual(hot.count("48;2;178;58;72"), 2)    # red test + red context
+
+    def test_passing_evidence_is_green(self):
+        self.cli("evidence", "record", "--", "true")
+        out = self.line(self.base)
+        self.assertIn("48;2;46;139;87", out)
+        self.assertIn("✓ test ", self.strip(out))
+
+    def test_theme_and_fallbacks(self):
+        cfg = Path(self.tmp.name) / "cfg" / "keel"
+        cfg.mkdir(parents=True)
+        (cfg / "cli.json").write_text(json.dumps({"theme": "forest"}))
+        self.assertIn("48;2;47;79;47", self.line(self.base))       # forest brand
+        self.assertIn("48;5;", self.line(self.base, COLORTERM=""))  # no truecolor → 256 colours
+        (cfg / "cli.json").write_text(json.dumps({"statusline": {"style": "classic"}}))
+        self.assertIn(" │ ", self.line(self.base))
+        self.assertNotIn("48;", self.line(self.base, NO_COLOR="1"))
+
+
+class BannerTest(RepoTestCase):
+    """1.0.0: the framed banner `keel` prints before Claude Code starts."""
+
+    def banner(self, color):
+        code = ("import sys; sys.path.insert(0, %r); import cli_launch as c; cli = c.load_cli_config(); "
+                "n, p, _, _ = c.resolve_profile(cli, None); sys.stdout.write(c.banner(cli, n, p, None, color=%r))"
+                % (str(PLUGIN / "scripts"), color))
+        proc = subprocess.run([sys.executable, "-c", code], cwd=self.root, capture_output=True, text=True,
+                              env={**self.env, "COLORTERM": "truecolor"})
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        return proc.stdout
+
+    def test_framed_banner_lines_up(self):
+        import themes
+        plan = self.root / ".keel" / "plans" / "261203-giao-dien" / "plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# X\n\nStatus: in-progress\n\n## Tasks\n### T1 — dựng theme\n- [x] done\n"
+                        "### T2 — thanh trạng thái khối màu\n- [ ] done\n")
+        out = self.banner(True)
+        lines = themes.strip_ansi(out).rstrip("\n").split("\n")
+        self.assertTrue(lines[0].startswith("╭") and lines[-1].startswith("╰"))
+        widths = {themes.display_width(ln) for ln in lines}
+        self.assertEqual(1, len(widths), lines)
+        text = "\n".join(lines)
+        for part in ("K E E L", "repo ⎇ feat/x", "◆ warn", "✗ chưa test", "261203-giao-dien",
+                     "1/2", "T2 — thanh trạng thái khối màu", "/keel:go"):
+            self.assertIn(part, text)
+        self.assertIn("38;2;", out)                                 # accent drawn in truecolor
+
+    def test_plain_banner_without_colour(self):
+        out = self.banner(False)
+        self.assertIn("⚓ KEEL", out)
+        self.assertNotIn("╭", out)
+        self.assertNotIn("\033[", out)
+
+
+class NoticeTest(HookTest):
+    """1.0.0: every hook message has the same shape: label line, items, → what to do."""
+    def run(self, result=None):
+        return super().run(result) if self._testMethodName.startswith("test_notice_") else result
+
+    def test_notice_shapes(self):
+        deny = self.bash("rm -rf ~")["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertTrue(deny.startswith("⚓ KEEL ▸ CHẶN\n"), deny)
+        self.assertIn("\n  ✘ ", deny)
+        warn = self.bash("git push -u origin feat/x")["systemMessage"]
+        self.assertTrue(warn.startswith("⚓ KEEL ▸ GATE\n"), warn)
+        self.assertIn("no test evidence", warn)
+        self.assertIn("\n  → gate warn", warn)
+        ask = self.edit(str(self.root / ".claude" / "settings.json"))["hookSpecificOutput"]
+        self.assertTrue(ask["permissionDecisionReason"].startswith("⚓ KEEL ▸ HỎI\n"))
+        self.assertEqual("⚓ KEEL ▸ TEST\n  ! a\n  → b", kl.notice("TEST", ["a"], "b"))
 
 
 if __name__ == "__main__":

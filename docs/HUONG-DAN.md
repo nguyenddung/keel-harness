@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 0.9.1 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -135,23 +135,56 @@ keel -P sonnet          # chọn profile model: default · opus · sonnet · hai
 keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 ```
 
-Khi mở, Keel in một banner:
+Khi mở, Keel in một banner dạng khung (1.0.0), viền theo màu theme:
 
 ```
-⚓ KEEL 0.9.1  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
-   Claude (theo cài đặt của bạn)  ·  /keel:go <việc>  ·  /keel:toggle  ·  keel cli init để tuỳ biến
+╭───────────────────────────────────────────────────────╮
+│ ⚓ K E E L   1.0.0                                    │
+│                                                       │
+│ repo   my-service ⎇ feat/http-retry    gate ◆ warn    │
+│ test   ✓ 1a2b3c4                                      │
+│ plan   261203-http-retry  ▰▰▰▰▰▰▱▱▱▱ 3/5              │
+│ tiếp   T4 — retry on timeout                          │
+│ model  Claude (theo cài đặt của bạn)                  │
+│                                                       │
+│ /keel:go <việc>  ·  keel upgrade  ·  keel cli theme   │
+╰───────────────────────────────────────────────────────╯
 ```
 
-Trong phiên, thanh trạng thái ở cuối màn hình luôn hiện:
+Trong phiên, thanh trạng thái ở cuối màn hình là một dãy **khối màu**, mỗi khối một thông tin; màu của khối cho biết trạng thái:
 
 ```
-⚓ keel │ my-service ⎇ feat/http-retry │ ✓ test 1a2b3c4d │ gate warn │ plan 2/5 │ Opus 5.5 │ ctx 34% │ $0.12
+ ⚓ KEEL  my-service ⎇ feat/http-retry  ✓ test 1a2b3c4  ◆ warn  plan ▰▰▰▱▱ 3/5  Opus 5.5  ctx ▰▰▱▱▱▱ 34%  $0.12
 ```
 
-- Nhánh bảo vệ hiện màu vàng; evidence hiện ✓ khi đúng commit HEAD, ✗ khi thiếu hoặc fail.
-- Ở nhánh `spike/*`, mục gate hiện `gate khám phá`.
-- `plan` là số task đã tick trong plan đang chạy; `ctx` là phần trăm context đã dùng.
+- Test: khối xanh lá `✓ test <sha>` khi evidence đúng commit HEAD; khối đỏ `✗ chưa test` / `✗ test fail`.
+- Gate: `◆ warn` vàng, `◆ block` màu thương hiệu, `◇ khám phá` trên nhánh `spike/*`.
+- `plan` có thanh tiến độ; `ctx` chuyển vàng khi dùng quá 80% context, đỏ từ 90%.
 - Thanh trạng thái chỉ đọc file, không gọi `git`, nên chạy khoảng 40ms.
+- `NO_COLOR` hoặc `"statusline": {"style": "classic"}` trở về dòng chữ cũ (`⚓ keel │ … │ …`).
+
+**Theme:** 4 bảng màu: `ocean` (Biển, mặc định), `forest` (Rừng), `sunset` (Hoàng hôn), `mono` (Đơn sắc).
+
+```bash
+keel cli theme            # liệt kê, xem trước từng theme ngay trong terminal
+keel cli theme forest     # đặt theme mặc định (ghi vào ~/.config/keel/cli.json)
+```
+
+Màu ghi dạng truecolor khi terminal báo `COLORTERM=truecolor`, còn lại dùng 256 màu gần nhất. Khung banner và thanh tiến độ tự chọn sắc đậm hay nhạt theo nền terminal (đoán từ `COLORFGBG`); đoán sai thì đặt `"background": "light"` hoặc `"dark"` trong `cli.json`. `"color_depth": "256"` ép dùng 256 màu.
+
+**Bảng plan trực tiếp (`keel-panel`, thử nghiệm):** một plugin riêng trong cùng marketplace, cài thêm bằng `claude plugin install keel-panel@keel`. Nó hiện checklist task của plan đang mở ngay **phía trên ô nhập**, task đang làm có dấu `▸`, tự cập nhật sau mỗi lần Claude sửa file. Gõ `/keel-panel` để ẩn/hiện. Cần Claude Code ≥ 2.1.287 (dùng tính năng mod).
+
+```
+╭ ⚓ plan · 261203-http-retry  ▰▰▰▰▰▰▱▱▱▱ 3/5 ─╮
+│ ✔ T1 — parse config                         │
+│ ✔ T2 — backoff                              │
+│ ✔ T3 — jitter                               │
+│ ▸ T4 — retry on timeout                     │
+│ ○ T5 — docs                                 │
+╰─────────────────────────────────────────────╯
+```
+
+**Thông báo của hook** (1.0.0) có cùng một dạng: dòng nhãn `⚓ KEEL ▸ CHẶN | GATE | CẢNH BÁO | HỎI | TEST | LỖI`, mỗi ý một dòng, rồi dòng `→` nói cách xử lý.
 
 Spinner nói tiếng Việt ("Đang thả neo", "Đang dò luồng"…), mẹo trong spinner là mẹo dùng Keel. **Output style `keel`** trả lời ngắn gọn bằng tiếng Việt, đưa kết quả và bằng chứng lên trước, mỗi bước một dòng trạng thái. Style này đi kèm plugin; trong `claude` thường cũng chọn được bằng `/output-style keel`.
 
@@ -861,6 +894,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
 | `keel [-P PROFILE] [--dry-run] [tham số claude…]` | mở Keel CLI (mục 2.7) |
 | `keel cli init` · `keel cli show` | tuỳ biến giao diện Keel CLI (mục 2.7) |
+| `keel cli theme [tên]` | liệt kê và xem trước theme, hoặc đặt theme mặc định: `ocean` · `forest` · `sunset` · `mono` (mục 2.7) |
 | `keel ci check [--base REF] [--junit F] [--json] [--only X]` · `keel ci init [--platform gitlab\|github] [--force]` | chặn cứng trên CI (mục 6.6) |
 | `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
 | `keel affected [--base REF] [--run] [--json]` | test bị ảnh hưởng bởi thay đổi; `--run` chỉ chạy chúng (mục 9.2) |
@@ -1105,7 +1139,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                151 test
+    tests/test_keel.py                160 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -1151,8 +1185,9 @@ claude --plugin-dir plugins/keel                         # thử ngay, không c�
    ```bash
    keel upgrade            # --dry-run: chỉ in các lệnh sẽ chạy
    ```
-   Nó chạy `claude plugin marketplace update keel`, rồi `claude plugin update keel@keel --scope …` cho **mọi** chỗ Keel đang cài (scope `user`, và `project`/`local` thì chạy ngay trong thư mục project đó; project đã bị xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới. Máy còn bản cũ chưa có lệnh này thì chạy hai lệnh `claude plugin …` ở trên một lần.
+   Nó chạy `claude plugin marketplace update keel`, rồi `claude plugin update <plugin> --scope …` cho **mọi** chỗ `keel@keel` và `keel-panel@keel` đang cài (scope `user`, và `project`/`local` thì chạy ngay trong thư mục project đó; project đã bị xoá thì bỏ qua), in version cũ → mới, và trỏ lệnh `keel` sang bản mới. Máy còn bản cũ chưa có lệnh này thì chạy hai lệnh `claude plugin …` ở trên một lần.
 4. Mở phiên mới hoặc gõ `/reload-plugins` (plugin chỉ nạp lại khi khởi động).
+5. Gắn tag và push: `git tag -a v1.0.0 -m "Keel 1.0.0" && git push origin v1.0.0`. Workflow `release` tự tạo trang **Release** trên GitHub, ghi chú lấy từ mục "Mới ở 1.0.0" trong README kèm cách cài/cập nhật (script `tools/release_notes.py`). Tag cũ chưa có trang Release cũng được tạo luôn trong lần chạy đó.
 
 ### 13.6. Bot bảo trì hằng ngày
 

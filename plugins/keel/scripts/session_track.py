@@ -181,7 +181,7 @@ def stop_reason(payload: dict, cfg: dict) -> str | None:
     notes = weakened(root, existing)
     if not untested and not notes:
         return None
-    parts = ["[keel verify-on-stop] Trước khi kết thúc lượt này:"]
+    parts = ["⚓ KEEL ▸ TEST · trước khi kết thúc lượt này"]
     if untested:
         names = sorted(untested)
         shown = ", ".join(names[:6]) + (f" (+{len(names) - 6})" if len(names) > 6 else "")
