@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.1 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.2 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -131,7 +131,7 @@ Repo chưa `init` thì đầu mỗi phiên Claude sẽ gợi ý bạn chạy nó
 ```bash
 keel                    # mở Claude Code với giao diện Keel (banner, thanh trạng thái, spinner, output style)
 keel -c                 # tiếp tục phiên trước; mọi tham số khác chuyển thẳng cho claude
-keel -P sonnet          # chọn profile model: default · opus · sonnet · haiku · fable · deepseek
+keel -P sonnet          # chọn profile model: default · opus · sonnet · haiku · fable · deepseek · ccs
 keel --dry-run          # chỉ in lệnh và settings sẽ dùng, không mở
 ```
 
@@ -202,16 +202,36 @@ export DEEPSEEK_MODEL=...            # tên model theo docs DeepSeek
 keel -P deepseek
 ```
 
+**Profile qua CCS** (`keel -P ccs`): mở `ccs claude` với giao diện Keel. CCS vẫn lo định tuyến (proxy, key, MCP ảnh và web search), Keel chỉ thêm banner, thanh trạng thái, spinner và output style. Vì `ccs` bỏ mọi `--settings` người dùng truyền vào và tự chèn file của nó, Keel đặt `CCS_CLAUDE_PATH` trỏ vào một shim (`scripts/ccs_shim.py`). Shim ghép settings của Keel **dưới** file của ccs (khoá nào ccs đặt thì ccs thắng), ghi file ghép với quyền 600 trong `~/.local/state/keel/` và xoá khi claude thoát, vì file này có token proxy. File của ccs không bị sửa. Lệnh con (`keel -P ccs doctor`) đi thẳng, không ghép.
+
+```bash
+keel -P ccs             # = ccs claude, giao diện Keel
+keel -P ccs -c          # tham số khác chuyển qua ccs tới claude
+```
+
+**Menu khi gõ `keel` trần:** trên terminal, `keel` không kèm `-P` hỏi mở phiên nào. Danh sách là khoá `picker` trong `cli.json`. Mỗi mục là tên profile, `{"profile": …, "label": …}`, hoặc `{"run": "<lệnh>", "label": …}` để chạy một launcher riêng của bạn (một script trong PATH) với các tham số còn lại. Enter chọn mục 1, `q` thoát. Có `-P`, `-p`, hoặc `KEEL_PICKER=0` thì không hỏi; danh sách ít hơn 2 mục cũng không hỏi.
+
+```json
+"picker": [
+  {"profile": "default", "label": "Keel bình thường (Claude)"},
+  {"run": "my-launcher", "label": "Launcher riêng của bạn"},
+  {"profile": "ccs", "label": "Claude qua CCS (ccs claude)"}
+]
+```
+
+Muốn dùng profile ccs khác thì thêm vào `cli.json`: `"ccs-gemini": {"label": "…", "via": "ccs", "ccs_profile": "gemini"}`. Một profile `via: "ccs"` không được có `base_url`.
+
 **Tuỳ biến:** `keel cli init` ghi `~/.config/keel/cli.json`. Sửa file đó rồi gõ lại `keel`. `keel cli show` in cấu hình đang dùng.
 
 | Khoá | Ý nghĩa |
 |---|---|
 | `banner` · `accent` | bật/tắt banner; màu nhấn (`cyan`, `blue`, `green`, `magenta`, `yellow`, `red`) |
-| `profile` · `profiles` | profile mặc định; mỗi profile có `model`, hoặc `base_url` + `key_env` + `model`/`model_env` (+ `small_model`, `env`) |
+| `profile` · `profiles` | profile mặc định; mỗi profile có `model`, hoặc `base_url` + `key_env` + `model`/`model_env` (+ `small_model`, `env`), hoặc `via: "ccs"` + `ccs_profile` |
 | `statusline.items` | thứ tự các mục: `brand`, `repo`, `evidence`, `gate`, `plan`, `model`, `context`, `cost`, `effort` |
 | `statusline.brand` · `color` · `refresh_seconds` | chữ thương hiệu, bật/tắt màu, tự làm mới sau N giây |
 | `spinner_verbs` · `spinner_tips` | câu chữ trong spinner và mẹo |
 | `output_style` | `keel`, hoặc `null` để giữ style của bạn |
+| `picker` | menu của `keel` trần: tên profile, `{profile, label}` hoặc `{run, label}`; ít hơn 2 mục thì không hỏi |
 | `append_system_prompt` · `claude_args` | thêm chỉ dẫn hệ thống; tham số luôn truyền cho claude |
 
 Lưu ý: lần đầu mở `keel` trong một thư mục mới, Claude Code vẫn hỏi bạn có tin cậy thư mục đó không. Đó là hộp thoại của Claude Code, bạn tự trả lời.
@@ -1143,7 +1163,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                160 test
+    tests/test_keel.py                171 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

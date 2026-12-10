@@ -43,6 +43,12 @@ DEFAULT_CLI: dict = {
             "note": "Đặt tên model theo docs DeepSeek: \"model\" trong cli.json hoặc biến DEEPSEEK_MODEL.",
             "model_env": "DEEPSEEK_MODEL",
         },
+        "ccs": {
+            "label": "Claude qua CCS (ccs claude)",
+            "via": "ccs",
+            "ccs_profile": "claude",
+            "note": "Chạy `ccs <ccs_profile>` với giao diện Keel; ccs giữ việc định tuyến (proxy, key).",
+        },
     },
     "statusline": {
         "enabled": True,
@@ -66,6 +72,9 @@ DEFAULT_CLI: dict = {
     "output_style": "keel",
     "append_system_prompt": None,
     "claude_args": [],
+    # Bare `keel` on a terminal asks which of these to open (fewer than two: no question).
+    # An entry is a profile name, {"profile": name, "label": …} or {"run": command, "label": …}.
+    "picker": ["default", "ccs"],
 }
 
 ANSI = {"cyan": "36", "blue": "34", "green": "32", "magenta": "35", "yellow": "33", "red": "31"}
@@ -119,6 +128,10 @@ def resolve_profile(cli: dict, name: str | None) -> tuple[str, dict, dict, list[
     env: dict = {}
     args: list[str] = []
     model = prof.get("model") or (os.environ.get(prof["model_env"]) if prof.get("model_env") else None)
+    if prof.get("via") == "ccs" and prof.get("base_url"):
+        sys.exit(f"keel: profile '{name}' có cả via=ccs và base_url: ccs tự định tuyến, bỏ base_url đi")
+    if prof.get("via") not in (None, "ccs"):
+        sys.exit(f"keel: profile '{name}' có via='{prof.get('via')}' không hỗ trợ (chỉ có: ccs)")
     if prof.get("base_url"):
         key_env = prof.get("key_env")
         key = os.environ.get(key_env or "")
@@ -134,6 +147,86 @@ def resolve_profile(cli: dict, name: str | None) -> tuple[str, dict, dict, list[
     elif model:
         args += ["--model", model]
     return name, prof, env, args
+
+
+def picker_entries(cli: dict) -> list[dict]:
+    """The menu of bare `keel`: each entry {"key", "label", "profile"|"run"}; unknown profiles dropped."""
+    profiles = cli.get("profiles") or {}
+    out: list[dict] = []
+    for raw in cli.get("picker") or []:
+        e = {"profile": raw} if isinstance(raw, str) else dict(raw) if isinstance(raw, dict) else {}
+        if e.get("run"):
+            e.setdefault("label", e["run"])
+            e["key"] = e["run"]
+        elif e.get("profile") in profiles:
+            e.setdefault("label", profiles[e["profile"]].get("label", e["profile"]))
+            e["key"] = "keel" if e["profile"] == "default" else f"keel -P {e['profile']}"
+        else:
+            continue
+        out.append(e)
+    return out
+
+
+def wants_picker(cli: dict, profile_name: str | None, passthrough: list[str], dry_run: bool) -> bool:
+    """Bare `keel` on a terminal. KEEL_PICKER=0 never asks; =1 asks even without a terminal (tests)."""
+    if profile_name or os.environ.get("KEEL_PICKER") == "0" or len(picker_entries(cli)) < 2:
+        return False
+    if os.environ.get("KEEL_PICKER") == "1":
+        return True
+    if dry_run or any(p in passthrough for p in ("-p", "--print", "-h", "--help", "-v", "--version")):
+        return False
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def pick(cli: dict, entries: list[dict]) -> dict | None:
+    """Ask on the terminal; Enter takes the first entry, q (or end of input) quits."""
+    import themes
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    acc = themes.accent(cli.get("theme") or themes.DEFAULT, themes.background(cli))
+
+    def a(s):
+        return themes.fg(acc, s, themes.color_depth(cli), True) if color else s
+
+    def dim(s):
+        return f"\033[2m{s}\033[0m" if color else s
+    width = max(len(e["key"]) for e in entries)
+    lines = [a("⚓ K E E L") + dim("  ·  mở phiên nào?"), ""]
+    for i, e in enumerate(entries, 1):
+        lines.append(f"  {a(str(i))}  {e['key']:<{width}}  {dim(e['label'])}")
+    lines += ["", dim(f"  Enter = 1 · q = thoát · bỏ qua menu: keel -P <profile> hoặc KEEL_PICKER=0")]
+    sys.stdout.write("\n".join(lines) + "\n")
+    while True:
+        sys.stdout.write("  › ")
+        sys.stdout.flush()
+        try:
+            ans = input().strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            sys.stdout.write("\n")
+            return None
+        if ans in ("q", "quit", "thoat", "thoát"):
+            return None
+        if not ans:
+            return entries[0]
+        if ans.isdigit() and 1 <= int(ans) <= len(entries):
+            return entries[int(ans) - 1]
+        sys.stdout.write(dim(f"  chọn 1–{len(entries)} hoặc q\n"))
+
+
+def ccs_env(keel_settings: Path) -> dict:
+    """Env that makes ccs start Keel's shim instead of claude, and tells the shim what to merge.
+
+    The launcher is a tiny sh script written next to the session settings, so it does not depend on the
+    plugin cache keeping an exec bit. A CCS_CLAUDE_PATH the user already set stays the real claude."""
+    launcher = keel_settings.parent / "ccs-claude"
+    launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{SCRIPTS / "ccs_shim.py"}" "$@"\n',
+                        encoding="utf-8")
+    launcher.chmod(0o755)
+    real = os.environ.get("CCS_CLAUDE_PATH") or shutil.which("claude")
+    if real and os.path.realpath(real) == os.path.realpath(launcher):
+        real = shutil.which("claude")
+    return {"CCS_CLAUDE_PATH": str(launcher), "KEEL_CCS_LAUNCHER": str(launcher),
+            "KEEL_CCS_SETTINGS": str(keel_settings), "KEEL_CCS_STATE_DIR": str(keel_settings.parent),
+            "KEEL_REAL_CLAUDE": real or ""}
 
 
 def banner(cli: dict, profile: str, prof: dict, model_arg: str | None, color: bool | None = None) -> str:
@@ -253,13 +346,31 @@ def launch(argv: list[str]) -> int:
         i += 1
 
     cli = load_cli_config()
+    if wants_picker(cli, profile_name, passthrough, dry_run):
+        choice = pick(cli, picker_entries(cli))
+        if choice is None:
+            return 130
+        if choice.get("run"):
+            run = os.path.expanduser(choice["run"])
+            exe = shutil.which(run)
+            if not exe:
+                sys.exit(f"keel: không tìm thấy lệnh `{run}`")
+            os.execv(exe, [exe, *passthrough])
+        profile_name = choice["profile"]
     name, prof, env, args = resolve_profile(cli, profile_name)
     settings = session_settings(cli)
     out = kl.state_dir() / "cli-settings.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    cmd = ["claude", "--settings", str(out), *args]
+    via_ccs = prof.get("via") == "ccs"
+    if via_ccs:
+        # ccs drops a user's --settings and injects its own, so the look travels through
+        # CCS_CLAUDE_PATH: ccs starts ccs_shim, which merges `out` under ccs's file (ccs_shim.py).
+        cmd = ["ccs", prof.get("ccs_profile") or "claude", *args]
+        env.update(ccs_env(out))
+    else:
+        cmd = ["claude", "--settings", str(out), *args]
     if cli.get("append_system_prompt"):
         cmd += ["--append-system-prompt", cli["append_system_prompt"]]
     cmd += list(cli.get("claude_args") or []) + passthrough
@@ -270,12 +381,14 @@ def launch(argv: list[str]) -> int:
         print(json.dumps({"profile": name, "command": cmd, "env": shown_env, "settings": settings},
                          ensure_ascii=False, indent=2))
         return 0
+    exe = shutil.which(cmd[0])
+    if not exe:
+        sys.exit(f"keel: không tìm thấy lệnh `{cmd[0]}` trong PATH")
+    if via_ccs and not env.get("KEEL_REAL_CLAUDE"):
+        sys.exit("keel: không tìm thấy lệnh `claude` trong PATH (ccs cần nó)")
     if cli.get("banner", True) and not no_banner and not any(p in passthrough for p in ("-p", "--print")):
         sys.stdout.write(banner(cli, name, prof, model_arg))
         sys.stdout.flush()
-    exe = shutil.which("claude")
-    if not exe:
-        sys.exit("keel: không tìm thấy lệnh `claude` trong PATH")
     kl.audit_write({"event": "cli_launch", "profile": name, "cwd": os.getcwd()})
     os.execve(exe, cmd, {**os.environ, **env})
     return 0  # not reached

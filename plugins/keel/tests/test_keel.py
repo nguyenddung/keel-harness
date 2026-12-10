@@ -695,6 +695,79 @@ class KeelCliUiTest(RepoTestCase):
         self.assertNotIn("--model", ok["command"])
         self.assertNotEqual(0, self.launch("-P", "nope").returncode)
 
+    def test_ccs_profile_runs_ccs_with_the_shim(self):
+        fake = Path(self.tmp.name) / "bin"
+        fake.mkdir()
+        for tool in ("ccs", "claude"):
+            (fake / tool).write_text("#!/bin/sh\n")
+            (fake / tool).chmod(0o755)
+        env = {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}", "CCS_CLAUDE_PATH": ""}
+        proc = self.launch("-P", "ccs", "-c", env=env)
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        d = json.loads(proc.stdout)
+        self.assertEqual(["ccs", "claude", "-c"], d["command"])
+        self.assertNotIn("--settings", d["command"])          # ccs would strip it anyway
+        launcher = Path(d["env"]["CCS_CLAUDE_PATH"])
+        self.assertTrue(os.access(launcher, os.X_OK))
+        self.assertIn("ccs_shim.py", launcher.read_text())
+        self.assertEqual(str(fake / "claude"), d["env"]["KEEL_REAL_CLAUDE"])
+        self.assertIn("statusLine", json.loads(Path(d["env"]["KEEL_CCS_SETTINGS"]).read_text()))
+        self.assertNotIn("ANTHROPIC_BASE_URL", d["env"])       # routing stays ccs's
+
+    def picker(self, answer, *args, cfg=None):
+        if cfg is not None:
+            path = Path(self.tmp.name) / "cfg" / "keel" / "cli.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cfg))
+        fake = Path(self.tmp.name) / "pbin"
+        fake.mkdir(exist_ok=True)
+        for tool in ("ccs", "claude"):
+            (fake / tool).write_text("#!/bin/sh\n")
+            (fake / tool).chmod(0o755)
+        (fake / "my-run").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{self.tmp.name}/ran"\n')
+        (fake / "my-run").chmod(0o755)
+        env = {**self.env, "KEEL_PICKER": "1", "CCS_CLAUDE_PATH": "",
+               "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
+        return subprocess.run([sys.executable, str(CLI), *args, "--dry-run"], cwd=self.root, input=answer,
+                              capture_output=True, text=True, env=env)
+
+    def test_bare_keel_asks_which_profile(self):
+        proc = self.picker("2\n")
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertIn("1  keel ", proc.stdout)
+        self.assertIn("2  keel -P ccs", proc.stdout)
+        d = json.loads(proc.stdout[proc.stdout.index("{"):])
+        self.assertEqual("ccs", d["profile"])
+        self.assertEqual("default", json.loads(self.picker("\n").stdout.split("› ", 1)[1])["profile"])
+
+    def test_picker_quits_and_reasks(self):
+        self.assertEqual(130, self.picker("q\n").returncode)
+        self.assertEqual(130, self.picker("").returncode)        # end of input
+        again = self.picker("9\n1\n")
+        self.assertIn("chọn 1–2", again.stdout)
+        self.assertEqual(0, again.returncode)
+
+    def test_picker_runs_a_command_entry_with_the_arguments(self):
+        cfg = {"picker": ["default", {"run": "my-run", "label": "Mine"}, "ccs", "nope"]}
+        proc = self.picker("2\n", "-c", cfg=cfg)
+        self.assertNotIn("nope", proc.stdout)                   # an unknown profile is not offered
+        self.assertIn("2  my-run", proc.stdout)
+        self.assertEqual(["-c"], (Path(self.tmp.name) / "ran").read_text().split())   # Keel's own flags stay
+
+    def test_profile_flag_or_short_picker_skips_the_menu(self):
+        self.assertNotIn("mở phiên nào", self.picker("", "-P", "sonnet").stdout)
+        one = self.picker("", cfg={"picker": ["default"]})
+        self.assertEqual(0, one.returncode)
+        self.assertNotIn("mở phiên nào", one.stdout)
+
+    def test_ccs_profile_refuses_base_url_and_unknown_via(self):
+        path = Path(self.tmp.name) / "cfg" / "keel" / "cli.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"profiles": {"bad": {"via": "ccs", "base_url": "http://x"},
+                                                 "odd": {"via": "nope"}}}))
+        self.assertIn("base_url", self.launch("-P", "bad").stderr)
+        self.assertIn("via='nope'", self.launch("-P", "odd").stderr)
+
     def test_cli_config_overrides_and_init(self):
         self.assertEqual(0, self.cli("cli", "init").returncode)
         path = Path(self.tmp.name) / "cfg" / "keel" / "cli.json"
@@ -720,6 +793,84 @@ class KeelCliUiTest(RepoTestCase):
         text = (PLUGIN / "output-styles" / "keel.md").read_text()
         self.assertIn("name: keel", text)
         self.assertIn("keep-coding-instructions: true", text)
+
+
+class CcsShimTest(unittest.TestCase):
+    """ccs_shim: the `claude` ccs starts when Keel launches through a ccs profile."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+        # a fake claude that records its args and the settings file it was given
+        self.claude = self.dir / "claude"
+        self.claude.write_text(
+            "#!/bin/sh\n"
+            f'printf "%s\\n" "$@" > "{self.dir}/args"\n'
+            'prev=""; for a in "$@"; do\n'
+            f'  if [ "$prev" = "--settings" ]; then cp "$a" "{self.dir}/seen.json"; '
+            f'stat -c %a "$a" > "{self.dir}/mode"; fi; prev="$a"; done\n'
+            "exit 7\n")
+        self.claude.chmod(0o755)
+        self.keel = self.dir / "keel.json"
+        self.keel.write_text(json.dumps({"statusLine": {"type": "command", "command": "k"},
+                                         "outputStyle": "keel", "env": {"A": "keel", "B": "keel"}}))
+        self.state = self.dir / "state"
+
+    def run_shim(self, *args):
+        env = {**os.environ, "KEEL_REAL_CLAUDE": str(self.claude), "KEEL_CCS_SETTINGS": str(self.keel),
+               "KEEL_CCS_STATE_DIR": str(self.state)}
+        return subprocess.run([sys.executable, str(PLUGIN / "scripts" / "ccs_shim.py"), *args],
+                              env=env, capture_output=True, text=True)
+
+    def test_merges_keel_under_ccs_and_removes_the_file(self):
+        ccs = self.dir / "ccs.json"
+        ccs.write_text(json.dumps({"env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1", "B": "ccs"},
+                                   "outputStyle": "ccs-style"}))
+        before = ccs.read_text()
+        proc = self.run_shim("--plugin-dir", "x", "--settings", str(ccs), "-c")
+        self.assertEqual(7, proc.returncode, proc.stderr)      # claude's exit code comes back
+        seen = json.loads((self.dir / "seen.json").read_text())
+        self.assertEqual("k", seen["statusLine"]["command"])   # Keel's look
+        self.assertEqual("ccs-style", seen["outputStyle"])     # ccs wins a key it sets
+        self.assertEqual({"A": "keel", "B": "ccs", "ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}, seen["env"])
+        self.assertEqual("600", (self.dir / "mode").read_text().strip())
+        args = (self.dir / "args").read_text().split("\n")
+        self.assertEqual(["--plugin-dir", "x", "--settings"], args[:3])
+        self.assertNotEqual(str(ccs), args[3])
+        self.assertEqual("-c", args[4])
+        self.assertEqual(before, ccs.read_text())               # ccs's own file is never edited
+        self.assertEqual([], list(self.state.glob("ccs-settings-*.json")))   # token file gone
+
+    def test_settings_equals_spelling(self):
+        ccs = self.dir / "ccs.json"
+        ccs.write_text("{}")
+        self.run_shim(f"--settings={ccs}")
+        args = (self.dir / "args").read_text().split("\n")
+        self.assertTrue(args[0].startswith("--settings="))
+        self.assertNotEqual(f"--settings={ccs}", args[0])
+
+    def test_subcommand_without_settings_passes_through(self):
+        proc = self.run_shim("doctor")
+        self.assertEqual(7, proc.returncode)
+        self.assertEqual("doctor", (self.dir / "args").read_text().strip())
+        self.assertFalse(self.state.exists())
+
+    def test_sweeps_stale_token_files(self):
+        self.state.mkdir()
+        old = self.state / "ccs-settings-old.json"
+        old.write_text("{}")
+        os.utime(old, (0, 0))
+        ccs = self.dir / "ccs.json"
+        ccs.write_text("{}")
+        self.run_shim("--settings", str(ccs))
+        self.assertFalse(old.exists())
+
+    def test_refuses_to_call_itself(self):
+        shim = PLUGIN / "scripts" / "ccs_shim.py"
+        env = {**os.environ, "KEEL_REAL_CLAUDE": str(shim), "PATH": str(self.dir / "empty")}
+        proc = subprocess.run([sys.executable, str(shim), "x"], env=env, capture_output=True, text=True)
+        self.assertEqual(127, proc.returncode)
 
 
 class CliTest(RepoTestCase):
