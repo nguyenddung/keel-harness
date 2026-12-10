@@ -982,6 +982,28 @@ class CcsShimTest(unittest.TestCase):
 
 
 class CliTest(RepoTestCase):
+    def test_plan_goal_turns_done_items_into_one_goal_line(self):
+        name = Path(self.cli("plan", "new", "csv").stdout.strip()).parent.name
+        self.assertEqual(1, self.cli("plan", "goal", name).returncode)          # template placeholder only
+        plan = self.root / ".keel" / "plans" / name / "plan.md"
+        text = plan.read_text().replace(
+            "- [ ] ... — verified by: `...`",
+            "- [ ] CSV import skips duplicate rows — verified by: `pytest tests/test_import.py`\n"
+            "- [x] Old rows untouched — verified by: `pytest tests/test_old.py -q`\n"
+            "- [ ] Docs mention the flag")
+        plan.write_text(text)
+        proc = self.cli("plan", "goal", name, "--turns", "12")
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        line = proc.stdout.strip()
+        self.assertEqual(1, len(line.splitlines()))
+        self.assertTrue(line.startswith("/goal "))
+        for part in ("CSV import skips duplicate rows", "`pytest tests/test_import.py`",
+                     "`pytest tests/test_old.py -q`", "Docs mention the flag", "stop after 12 turns",
+                     "output", name):
+            self.assertIn(part, line)
+        self.assertIn("Docs mention the flag", proc.stderr)                   # no command: warned
+        self.assertNotEqual(0, self.cli("plan", "goal", "nope").returncode)
+
     def test_plan_lifecycle(self):
         out = self.cli("plan", "new", "Add Retry Logic", "--title", "Add retry")
         self.assertEqual(0, out.returncode, out.stderr)

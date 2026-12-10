@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Write a handoff note a fresh session can resume from. Use when context is long, before /clear, at day end, or for "handoff", "bàn giao", "tóm tắt để làm tiếp".
+description: Write a handoff note a fresh session can resume from. Use at day end, when another person or session takes over, before a /clear that drops a wrong approach, or for "handoff", "bàn giao", "tóm tắt để làm tiếp".
 ---
 
 # Handoff — leave a note a stranger could resume from
@@ -21,5 +21,7 @@ Open questions for the user: ...
 Key files: path:line — why it matters
 Commands: test `...` · run `...`
 ```
+
+A long session alone is no reason: auto-compact keeps the thread going. A handoff is for a cold start.
 
 Rules: facts only, no narrative; every claim about state checked now (git status, evidence status); link files instead of pasting code; under ~60 lines.

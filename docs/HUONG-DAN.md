@@ -453,6 +453,13 @@ Plan được viết cho một kỹ sư không có ngữ cảnh, nên subagent h
 /keel:cook 261130-http-retry, làm từ T3
 ```
 
+**Plan dài hoặc bạn định rời máy: dùng `/goal`.** `keel plan goal <thư-mục>` in ra một dòng `/goal …` ghép từ mục "Done when" của plan. Mỗi tiêu chí đi kèm lệnh `verified by:` của nó, cộng thêm trần số lượt (`--turns`, mặc định 30). Bạn dán dòng đó vào phiên. Từ đó, mỗi lần Claude định dừng, một model nhỏ kiểm tra điều kiện; chưa đạt thì đẩy Claude làm tiếp, cho tới khi đạt hoặc chạm trần lượt. Evaluator của `/goal` chỉ đọc hội thoại, không chạy lệnh, nên điều kiện yêu cầu Claude dán output của từng lệnh kiểm chứng. Tiêu chí nào thiếu `verified by:` thì `keel plan goal` cảnh báo. Claude không tự bật `/goal` được, bạn phải tự dán dòng đó.
+
+```bash
+keel plan goal 261130-http-retry --turns 20
+# /goal Every Done item of plan 261130-http-retry holds: … (`pytest tests/test_retry.py` passes); … stop after 20 turns.
+```
+
 ### 4.5. `/keel:tdd`: kỷ luật red–green–refactor *(tự kích hoạt)*
 
 Nằm sau `cook` và `fix`. Các điểm chính:
@@ -969,6 +976,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel plan new <slug> [--title "…"]` | tạo `.keel/plans/<YYMMDD>-<slug>/plan.md` từ template, in ra đường dẫn |
 | `keel plan list` | liệt kê plan và trạng thái |
 | `keel plan status <thư-mục> <trạng-thái>` | `draft` · `approved` · `in-progress` · `done` · `abandoned` |
+| `keel plan goal <thư-mục> [--turns N]` | in một dòng `/goal` từ các tiêu chí Done của plan, để dán vào phiên (mục 4.4) |
 | `keel evidence record [--plan <dir>] -- <lệnh test>` | chạy test, in output, ghi evidence; exit code = exit code của test |
 | `keel evidence record` | dùng `test_command` trong config |
 | `keel evidence status` | `OK: …` (exit 0) hoặc `MISSING: …` (exit 1) |
@@ -1165,13 +1173,15 @@ cd ~/code/my-service && claude
 > /keel:review so với origin/develop, đối chiếu với mô tả MR: (dán mô tả)
 ```
 
-### 11.5. Cuối ngày / context quá dài
+### 11.5. Cuối ngày / người khác làm tiếp
 
 ```text
 > /keel:handoff
 > /clear
 > đọc handoff mới nhất trong .keel/handoff rồi làm tiếp
 ```
+
+Phiên chỉ dài thôi thì không cần handoff: auto-compact giữ mạch làm việc. Handoff dành cho lúc bắt đầu lại từ đầu: sang ngày mới, đổi người, hoặc `/clear` để bỏ một hướng đã sai. Sau 2 lần sửa mà vẫn sai, `/clear` rồi viết lại một prompt gộp những gì đã học thường hiệu quả hơn tiếp tục sửa.
 
 ### 11.6. Chạy song song 2–3 việc
 
@@ -1229,7 +1239,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                179 test
+    tests/test_keel.py                180 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
@@ -1266,6 +1276,16 @@ claude plugin validate --strict plugins/keel
 claude --plugin-dir plugins/keel plugin details keel     # thành phần + chi phí token
 claude --plugin-dir plugins/keel                         # thử ngay, không cần cài
 ```
+
+**Đo skill có kích hoạt không: `claude plugin eval`** (Claude Code ≥ 2.1.269). `plugins/keel/evals/` có các case viết bằng câu người dùng thật ("xử lý giúp tôi" kèm traceback, "soát code nhánh này", "hết ngày rồi"…). Mỗi case chạy hai lần, một lần **có** Keel và một lần **không có** Keel. Grader `tool_used: Skill` cho biết skill Keel có được gọi không; grader `llm` chấm hành vi. Case `plain-question` là đối chứng: một câu hỏi kiến thức thuần không được khởi động quy trình nào. Mỗi lần chạy và mỗi grader `llm` là một model call thật trên tài khoản của bạn, nên chạy thử với `--runs 1` trước.
+
+```bash
+claude plugin eval plugins/keel --runs 1 -j 4 --max-cost-usd 4 --no-publish
+claude plugin eval plugins/keel --case 'debug-*'        # một case
+/skill-doctor                                          # trong phiên: skill nào chưa từng được gọi, tốn bao nhiêu context
+```
+
+Khi sửa `description` của skill, chạy lại eval trước và sau khi sửa. Không đo thì không biết bản sửa có tốt hơn không.
 
 ### 13.5. Phát hành phiên bản mới
 

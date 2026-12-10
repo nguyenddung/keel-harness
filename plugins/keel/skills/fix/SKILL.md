@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Fast lane for a small change whose cause is known (~1 file, <30 lines) — no plan, still test-first. Use for "fix nhanh", "sửa nhỏ", "quick fix" and small tweaks.
+description: Fast lane for a small change whose cause is known (about 1 file, under 30 lines): finds the spot, adds or finds a test, makes the change, runs it — no plan. Use for small edits such as changing a value, default, timeout, limit, message or flag ("đổi", "chỉnh", "tăng", "giảm", "sửa nhanh", "sửa nhỏ", "quick fix", "tweak").
 ---
 
 # Fix — small change, same discipline

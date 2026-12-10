@@ -42,6 +42,7 @@ On a protected branch, before any change: create a branch (`feat/<slug>`, `fix/<
 - Run each step's skill; do not stop between steps unless a checkpoint below is reached.
 - **Checkpoints (always stop and ask):** plan approval; anything outside the plan's scope; destructive or shared actions (push, MR, migration, deleting data); a decision with real trade-offs.
 - Parallelise independent work: independent plan tasks → several `keel:implementer` subagents at once; review → both reviewers at once.
+- Plan approved and the user will step away: offer `keel plan goal <dir>` (a `/goal` line built from the Done items, with a turn cap) before cooking.
 - After each step, one status line: `✔ T2 xong (3 test pass) → T3`.
 
 ## 5. Freedom over ceremony

@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Find the root cause before fixing any bug, traceback, crash, wrong output, flaky or failing test. Use when the user reports an error or says "lỗi", "bug", "không chạy", "debug".
+description: Finds the root cause of a bug before any fix — reproduces it, narrows it down, proves the cause with a failing test. Use when the user pastes a traceback, stack trace or error message, or reports a crash, wrong output, flaky or failing test ("lỗi", "bị lỗi", "báo lỗi", "bug", "không chạy", "debug").
 ---
 
 # Debug — find the cause before touching the fix
@@ -30,4 +30,4 @@ description: Find the root cause before fixing any bug, traceback, crash, wrong 
 ## Report
 Cause (one paragraph, with the evidence) → fix → how it was verified → anything similar elsewhere worth checking.
 If the cause was something about this repo the code does not show (an env quirk, a hidden coupling, a misleading name), add one line to `.keel/learnings.md` so the next session does not rediscover it.
-For a long investigation, hand a general-purpose subagent the reproduction and the evidence gathered so far, and ask for evidence back, not a fix.
+After two hypotheses fail, get a fresh view: hand a general-purpose subagent the reproduction and the evidence (not your theory), and ask for evidence back, not a fix. It has not watched your reasoning, so it is not anchored by it.

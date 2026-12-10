@@ -17,4 +17,11 @@ Look for, in order of value:
 5. Performance traps: N+1 queries, unbounded loads into memory, missing pagination or timeouts on network calls.
 6. Repo conventions from the rules files; dead or orphan code; misleading names.
 
+Calibrate before you write a finding (a reviewer that approves everything is useless; one that flags everything is ignored):
+- Blocker: `if user.role == "admin" or "owner":` — always true, every user passes the admin check. Concrete input, wrong outcome, security impact.
+- Major: a retry loop around a non-idempotent POST with no idempotency key — a timeout after the server committed creates a duplicate order.
+- Minor: `except Exception: log.warning(...)` around a cache read — the fallback is correct, but the warning hides real outages; suggest narrowing.
+- Not a finding: "this function is long", "consider a dataclass", a pattern you would have written differently with no failure scenario.
+If you cannot name the input or state that breaks it, it is not a bug finding.
+
 Each finding: file:line · the concrete failure scenario (input/state → wrong outcome) · severity (blocker/major/minor/nit) · suggested fix in one line. Drop anything you cannot tie to a concrete scenario. End with a one-line verdict.

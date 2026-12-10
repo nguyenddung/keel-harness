@@ -95,6 +95,38 @@ def plan_list(_args) -> int:
     return 0
 
 
+def plan_goal(args) -> int:
+    """One `/goal` line from a plan's Done items, for the user to paste.
+
+    The /goal evaluator is a small model that reads only the conversation and runs no tools, so the condition
+    asks for each verification command's output to be shown in the conversation."""
+    plan = kl.plans_dir(_root()) / args.plan / "plan.md"
+    if not plan.exists():
+        sys.exit(f"keel: no plan at {plan}")
+    parts, bare = [], []
+    for item in kl.done_items(plan.read_text(encoding="utf-8")):
+        what, _, how = item.partition("— verified by:")
+        what, cmd = what.strip(" —-"), re.search(r"`([^`]+)`", how)
+        if not what.strip(". ") or (cmd and not cmd.group(1).strip(". ")):
+            continue  # the template placeholder
+        if cmd:
+            parts.append(f"{what} (`{cmd.group(1)}` passes)")
+        else:
+            parts.append(what)
+            bare.append(what)
+    if not parts:
+        print(f"keel: plan {args.plan} has no Done items yet: write them under '## Done when' first",
+              file=sys.stderr)
+        return 1
+    for what in bare:
+        print(f"keel: «{what}» has no `verified by:` command; the goal evaluator can judge it only from "
+              "what Claude writes", file=sys.stderr)
+    print(f"/goal Every Done item of plan {args.plan} holds: " + "; ".join(parts)
+          + ". Run each command in this session and show its output in the conversation, then tick the items "
+          f"in plan.md; stop after {args.turns} turns.")
+    return 0
+
+
 def plan_status(args) -> int:
     if args.status not in PLAN_STATUSES:
         sys.exit(f"keel: status must be one of {', '.join(PLAN_STATUSES)}")
@@ -629,6 +661,8 @@ def main(argv=None) -> int:
     a = pp.add_parser("new"); a.add_argument("slug"); a.add_argument("--title"); a.set_defaults(fn=plan_new)
     a = pp.add_parser("list"); a.set_defaults(fn=plan_list)
     a = pp.add_parser("status"); a.add_argument("plan"); a.add_argument("status"); a.set_defaults(fn=plan_status)
+    a = pp.add_parser("goal", help="print a /goal line built from the plan's Done items")
+    a.add_argument("plan"); a.add_argument("--turns", type=int, default=30); a.set_defaults(fn=plan_goal)
 
     ep = sub.add_parser("evidence").add_subparsers(dest="action", required=True)
     a = ep.add_parser("record"); a.add_argument("--plan"); a.add_argument("cmd", nargs=argparse.REMAINDER)
