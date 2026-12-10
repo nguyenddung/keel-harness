@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Red-green-refactor rules — a test that fails for the right reason, minimal code, test anti-patterns. Use whenever implementing a testable change, or for "TDD", "viết test trước".
+description: Drives a code change test-first — one failing test per behaviour, the minimal code to pass, then refactor; also how to hand over test and code in that order when tests cannot run here. Use when adding or changing a function, method, class, endpoint or rule ("thêm hàm", "viết hàm", "thêm method", "implement", "TDD", "viết test trước").
 ---
 
 # TDD — red, green, refactor, one vertical slice at a time
@@ -10,6 +10,8 @@ description: Red-green-refactor rules — a test that fails for the right reason
 2. **Green.** Write the simplest code that makes it pass. Hard-coding is fine if the next test will force generality.
 3. **Refactor.** Remove duplication, improve names — only while green. Re-run.
 4. Repeat with the next behaviour. Thin vertical slices (input → output through the real seam) beat building layer by layer.
+
+If you cannot run tests here (no shell, or the user applies the change by hand), keep the order in what you hand over: the test first, the failure it should show before the change (and why), then the code, then the command that turns it green.
 
 If code was written before its test: write the test, then temporarily revert or break the code and confirm the test fails. A test never seen failing proves nothing.
 
