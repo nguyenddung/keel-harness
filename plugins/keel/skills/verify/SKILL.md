@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Evidence before claims. Before saying done, fixed, passing or deployed ("đã xong", "đã fix"), run the check in this session and quote its output.
+description: Checks a claim by running it before stating it — names the check that would prove it false, runs it in this session and quotes the output, or says plainly what is unverified. Use before saying done, fixed, passing or deployed, and when the user asks to confirm that code works ("đã xong", "đã fix", "xác nhận giúp", "chạy đúng chưa", "kiểm tra lại", "is it working").
 ---
 
 # Verify — no claim without fresh evidence
