@@ -795,6 +795,114 @@ class KeelCliUiTest(RepoTestCase):
         self.assertIn("keep-coding-instructions: true", text)
 
 
+class KeelCcsTest(unittest.TestCase):
+    """`keel ccs`: a thin menu over the ccs / CLIProxy commands. Keel never reads or prints a token."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.home = base / "home"
+        self.log = base / "ccs.log"
+        fake = base / "bin"
+        fake.mkdir()
+        (fake / "ccs").write_text(f'#!/bin/sh\necho "$*" >> "{self.log}"\necho "ccs ran: $*"\n'
+                                  'case "$*" in "cliproxy quota") exit 3;; esac\n')
+        (fake / "ccs").chmod(0o755)
+        self.env = {**os.environ, "HOME": str(self.home), "XDG_CONFIG_HOME": str(base / "cfg"),
+                    "KEEL_STATE_DIR": str(base / "state"), "NO_COLOR": "1",
+                    "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ccs(self, *args, answer=""):
+        return subprocess.run([sys.executable, str(CLI), "ccs", *args], input=answer,
+                              capture_output=True, text=True, env=self.env)
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_direct_commands_map_to_ccs(self):
+        for args, want in [(["ui"], ["config"]),
+                           (["start"], ["cliproxy start"]), (["stop"], ["cliproxy stop"]),
+                           (["restart"], ["cliproxy restart"]), (["doctor"], ["doctor --fix"]),
+                           (["accounts"], ["claude --accounts"]), (["accounts", "codex"], ["codex --accounts"]),
+                           (["auth", "codex"], ["codex --auth"]),
+                           (["auth", "claude", "--paste"], ["claude --auth --paste-callback"])]:
+            self.log.unlink(missing_ok=True)
+            proc = self.ccs(*args)
+            self.assertEqual(0, proc.returncode, (args, proc.stderr))
+            self.assertEqual(want, self.calls(), args)
+
+    def test_status_runs_status_then_quota_and_keeps_the_failure_code(self):
+        proc = self.ccs("status")
+        self.assertEqual(["cliproxy status", "cliproxy quota"], self.calls())
+        self.assertEqual(3, proc.returncode)
+
+    def test_refuses_unknown_provider_and_second_account_flags(self):
+        self.assertNotEqual(0, self.ccs("auth", "claude;rm").returncode)
+        self.assertNotEqual(0, self.ccs("auth", "claude", "--add").returncode)
+        self.assertNotEqual(0, self.ccs("auth").returncode)
+        self.assertEqual([], self.calls())
+
+    def test_without_ccs_says_how_to_get_it(self):
+        self.env["PATH"] = "/usr/bin:/bin"
+        proc = self.ccs("status")
+        self.assertEqual(1, proc.returncode)
+        self.assertIn("chưa cài ccs", proc.stderr)
+
+    def test_menu_runs_actions_until_quit(self):
+        proc = self.ccs(answer="2\n4\n2\n9\nq\n")        # status · auth → codex · bad choice · quit
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertEqual(["cliproxy status", "cliproxy quota", "codex --auth"], self.calls())
+        self.assertIn("Mở trang quản lý", proc.stdout)
+        self.assertIn("chọn 1–", proc.stdout)
+        self.assertEqual(0, self.ccs(answer="").returncode)          # end of input quits
+
+    def test_menu_header_shows_whether_the_proxy_listens(self):
+        import socket
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen()
+        self.addCleanup(srv.close)
+        cfg = self.home / ".ccs" / "cliproxy" / "config.yaml"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text(f'api-keys:\n  - "sk-secret"\nhost: "127.0.0.1"\nport: {srv.getsockname()[1]}\n')
+        up = self.ccs(answer="q\n").stdout
+        self.assertIn(f"đang chạy (127.0.0.1:{srv.getsockname()[1]})", up)
+        self.assertNotIn("sk-secret", up)
+        srv.close()
+        self.assertIn("chưa chạy", self.ccs(answer="q\n").stdout)
+
+    def test_guide_opens_the_html_page_with_the_proxy_port_even_without_ccs(self):
+        opened = Path(self.tmp.name) / "opened"
+        browser = Path(self.tmp.name) / "browser"
+        browser.write_text(f'#!/bin/sh\necho "$1" > "{opened}"\n')
+        browser.chmod(0o755)
+        cfg = self.home / ".ccs" / "cliproxy" / "config.yaml"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text("port: 9411\n")
+        path = self.env["PATH"]
+        self.env.update({"BROWSER": str(browser), "PATH": "/usr/bin:/bin"})
+        proc = self.ccs("guide")
+        self.env["PATH"] = path
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        url = opened.read_text().strip()
+        self.assertTrue(url.startswith("file://") and url.endswith("ccs.html?port=9411"), url)
+        page = (PLUGIN / "docs" / "ccs.html").read_text()
+        self.assertIn("<title>", page)
+        self.assertIn("keel ccs auth", page)
+        self.assertNotIn("--add", page.split("<script")[0].replace("(--add)", ""))  # only named in the limits note
+        self.assertIn("Mở hướng dẫn", self.ccs(answer="q\n").stdout)
+
+    def test_listed_in_keel_help(self):
+        proc = subprocess.run([sys.executable, str(CLI), "-h"], capture_output=True, text=True, env=self.env)
+        self.assertIn("ccs", proc.stdout)
+        own = self.ccs("-h")
+        self.assertEqual(0, own.returncode, own.stderr)
+        self.assertIn("keel ccs auth", own.stdout)
+
+
 class CcsShimTest(unittest.TestCase):
     """ccs_shim: the `claude` ccs starts when Keel launches through a ccs profile."""
 

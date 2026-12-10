@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keel · CCS / CLIProxy</title>
+<style>
+:root {
+  --bg: #f7f6f2; --surface: #ffffff; --surface-2: #f0eee8; --ink: #1d1c1a; --ink-2: #57534b;
+  --line: #dcd8ce; --accent: #2f5d8a; --accent-soft: #e3ecf5; --ok: #2e7d4f; --ok-soft: #e2f1e8;
+  --warn: #9a6a00; --warn-soft: #fbf0d6; --bad: #b3362b; --bad-soft: #f8e1de; --muted: #8a857a;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614; --surface: #1f1e1b; --surface-2: #2a2925; --ink: #ecebe6; --ink-2: #b5b1a6;
+    --line: #3a3833; --accent: #7fb0e0; --accent-soft: #1f2f40; --ok: #6cc592; --ok-soft: #1c3226;
+    --warn: #e0b54a; --warn-soft: #3a3018; --bad: #ef8a7e; --bad-soft: #3d221f; --muted: #8f8a7e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161614; --surface: #1f1e1b; --surface-2: #2a2925; --ink: #ecebe6; --ink-2: #b5b1a6;
+  --line: #3a3833; --accent: #7fb0e0; --accent-soft: #1f2f40; --ok: #6cc592; --ok-soft: #1c3226;
+  --warn: #e0b54a; --warn-soft: #3a3018; --bad: #ef8a7e; --bad-soft: #3d221f; --muted: #8f8a7e;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 32px 16px 80px; }
+.eyebrow { font: 600 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 10px 0 12px; letter-spacing: -.01em; }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 740px; margin: 0; }
+h2 { font-size: 23px; margin: 48px 0 6px; scroll-margin-top: 16px; }
+h2 .n { color: var(--muted); font-weight: 500; margin-right: 8px; }
+p { margin: 8px 0; }
+.sub { color: var(--ink-2); margin: 0 0 14px; }
+code { font-family: var(--mono); font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 12px 0; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 24px 0 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+.status b { font-weight: 600; }
+.btn { font: 600 14px/1 var(--sans); color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent);
+       border-radius: 8px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
+.btn:hover { filter: brightness(1.05); }
+.cmd { display: flex; align-items: stretch; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+       background: var(--surface-2); margin: 8px 0; }
+.cmd pre { flex: 1; margin: 0; padding: 10px 12px; overflow-x: auto; font: 13.5px/1.55 var(--mono); white-space: pre; }
+.cmd button { flex: none; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+              font: 600 12px/1 var(--sans); padding: 0 12px; cursor: pointer; min-width: 64px; }
+.cmd button.done { color: var(--ok); }
+.tbl { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+td code { white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+table.wide { min-width: 880px; }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+.note.warn { border-color: var(--warn); background: var(--warn-soft); }
+ol.steps { padding-left: 22px; } ol.steps li { margin: 6px 0; }
+.builder { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+select { width: 100%; font: 15px var(--sans); padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--surface); color: var(--ink); }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--ink); margin: 0; }
+figure { margin: 16px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+figure svg { width: 100%; height: auto; display: block; }
+figcaption { color: var(--ink-2); font-size: 13.5px; margin-top: 8px; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+svg .t-sm { font-size: 12px; fill: var(--ink-2); } svg .t-b { font-weight: 600; font-size: 14px; }
+svg .box { fill: var(--surface-2); stroke: var(--line); } svg .box-a { fill: var(--accent-soft); stroke: var(--accent); }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; } svg .arrow { fill: var(--muted); }
+footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Keel · keel ccs</div>
+  <h1>CCS / CLIProxy trong Keel</h1>
+  <p class="lede">Proxy chạy trên máy bạn, giữ phiên đăng nhập OAuth của từng provider. <code>keel ccs</code> là menu mỏng bọc lệnh của ccs. Keel không đọc, lưu hay in token nào.</p>
+  <div class="card status" id="status">
+    <span class="dot" id="dot"></span>
+    <span>Proxy <b id="addr">127.0.0.1:8317</b>: <span id="state">đang kiểm tra…</span></span>
+    <a class="btn" id="panel" href="http://127.0.0.1:8317/management.html" target="_blank" rel="noopener">Mở trang quản lý</a>
+    <button class="btn" id="recheck" type="button">Kiểm tra lại</button>
+  </div>
+</header>
+
+<h2 id="mo-hinh"><span class="n">1</span>Mô hình</h2>
+<figure>
+  <svg viewBox="0 0 760 170" role="img" aria-label="Keel hoặc agent gọi CLIProxy cục bộ, CLIProxy gọi provider bằng phiên OAuth của bạn">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
+    <rect class="box" x="10" y="20" width="190" height="56" rx="8"/>
+    <text class="t-b" x="105" y="45" text-anchor="middle">keel -P ccs</text>
+    <text class="t-sm" x="105" y="64" text-anchor="middle">ccs claude + giao diện Keel</text>
+    <rect class="box" x="10" y="96" width="190" height="56" rx="8"/>
+    <text class="t-b" x="105" y="121" text-anchor="middle">Agent khác</text>
+    <text class="t-sm" x="105" y="140" text-anchor="middle">Base URL + API key</text>
+    <rect class="box-a" x="285" y="48" width="200" height="76" rx="8"/>
+    <text class="t-b" x="385" y="78" text-anchor="middle">CLIProxy :8317</text>
+    <text class="t-sm" x="385" y="98" text-anchor="middle">giữ token, đo quota</text>
+    <text class="t-sm" x="385" y="114" text-anchor="middle">quản lý: ccs / keel ccs</text>
+    <rect class="box" x="570" y="20" width="180" height="40" rx="8"/><text class="t-b" x="660" y="45" text-anchor="middle">Claude</text>
+    <rect class="box" x="570" y="66" width="180" height="40" rx="8"/><text class="t-b" x="660" y="91" text-anchor="middle">Codex</text>
+    <rect class="box" x="570" y="112" width="180" height="40" rx="8"/><text class="t-b" x="660" y="137" text-anchor="middle">Gemini · …</text>
+    <path class="ln" d="M200 48 C245 48 245 78 283 78" marker-end="url(#ar)"/>
+    <path class="ln" d="M200 124 C245 124 245 96 283 96" marker-end="url(#ar)"/>
+    <path class="ln" d="M485 76 C530 76 530 40 568 40" marker-end="url(#ar)"/>
+    <path class="ln" d="M485 86 L568 86" marker-end="url(#ar)"/>
+    <path class="ln" d="M485 96 C530 96 530 132 568 132" marker-end="url(#ar)"/>
+  </svg>
+  <figcaption>Mỗi provider một tài khoản của chính bạn. Keel chỉ gọi lệnh ccs; định tuyến và token do ccs giữ.</figcaption>
+</figure>
+
+<h2 id="lenh"><span class="n">2</span>Lệnh</h2>
+<p class="sub">Gõ <code>keel ccs</code> để mở menu, hoặc gõ thẳng lệnh con.</p>
+<div class="tbl"><table class="wide">
+  <thead><tr><th>Lệnh</th><th>Chạy</th><th>Dùng khi</th></tr></thead>
+  <tbody>
+    <tr><td><code>keel ccs</code></td><td>menu</td><td>không nhớ lệnh; xem proxy có chạy không</td></tr>
+    <tr><td><code>keel ccs ui</code></td><td><code>ccs config</code></td><td>mở trang quản lý</td></tr>
+    <tr><td><code>keel ccs status</code></td><td><code>ccs cliproxy status</code> + <code>quota</code></td><td>xem proxy, URL trang quản lý, quota</td></tr>
+    <tr><td><code>keel ccs accounts [provider]</code></td><td><code>ccs &lt;provider&gt; --accounts</code></td><td>xem tài khoản đã link (mặc định claude)</td></tr>
+    <tr><td><code>keel ccs auth &lt;provider&gt;</code></td><td><code>ccs &lt;provider&gt; --auth</code></td><td>link tài khoản của bạn</td></tr>
+    <tr><td><code>keel ccs auth &lt;provider&gt; --paste</code></td><td><code>… --auth --paste-callback</code></td><td>máy không có trình duyệt (SSH)</td></tr>
+    <tr><td><code>keel ccs start</code> · <code>stop</code> · <code>restart</code></td><td><code>ccs cliproxy …</code></td><td>bật, tắt, khởi động lại proxy</td></tr>
+    <tr><td><code>keel ccs doctor</code></td><td><code>ccs doctor --fix</code></td><td>401 sau khi đổi key, cấu hình lệch</td></tr>
+    <tr><td><code>keel ccs guide</code></td><td>mở trang này</td><td></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="lan-dau"><span class="n">3</span>Lần đầu: đặt key</h2>
+<p class="sub">Đây là lệnh của ccs, Keel không bọc lại vì chúng in key ra màn hình. Đừng dán key vào chat, issue hay log.</p>
+<div class="cmd"><pre>ccs tokens --regenerate-secret                   # secret đăng nhập trang quản lý
+ccs tokens --api-key "$(openssl rand -hex 24)"   # API key cho agent dùng proxy
+keel ccs restart
+ccs tokens --show                                # xem lại 2 key</pre><button type="button">Copy</button></div>
+
+<h2 id="dang-nhap"><span class="n">4</span>Đăng nhập provider</h2>
+<p class="sub">Chọn provider, trang ghép lệnh cho bạn.</p>
+<div class="card">
+  <div class="builder">
+    <div><label for="prov">Provider</label>
+      <select id="prov">
+        <option>claude</option><option>codex</option><option>gemini</option><option>agy</option>
+        <option>xai</option><option>kimi</option><option>iflow</option><option>kiro</option>
+      </select></div>
+    <label class="chk"><input type="checkbox" id="paste"> Máy này không có trình duyệt</label>
+  </div>
+  <div class="cmd"><pre id="authcmd">keel ccs auth claude</pre><button type="button">Copy</button></div>
+  <div class="cmd"><pre id="acccmd">keel ccs accounts claude</pre><button type="button">Copy</button></div>
+</div>
+<div id="paste-steps" hidden>
+  <ol class="steps">
+    <li>Lệnh in ra một URL <code>https://…/oauth/authorize?…</code>.</li>
+    <li>Mở URL đó trên máy có trình duyệt, đăng nhập <b>tài khoản của bạn</b>, bấm Authorize.</li>
+    <li>Trình duyệt chuyển tới <code>http://localhost:…/callback?code=…&amp;state=…</code>. Trang có thể báo lỗi kết nối, không sao.</li>
+    <li>Copy <b>nguyên URL</b> đó và dán về terminal. Proxy đổi code lấy token rồi lưu lại.</li>
+  </ol>
+</div>
+<div class="note">Đăng nhập lại cùng provider sẽ thay tài khoản cũ. Muốn đổi tài khoản thì đăng xuất claude.ai (hoặc dùng cửa sổ ẩn danh) trước khi bấm Authorize, nếu không trình duyệt sẽ tự chọn lại tài khoản đang đăng nhập.</div>
+
+<h2 id="dung"><span class="n">5</span>Dùng</h2>
+<div class="cmd"><pre>keel -P ccs          # ccs claude với giao diện Keel (nên dùng)
+keel -P ccs -c       # tham số khác đi tiếp tới claude</pre><button type="button">Copy</button></div>
+<p>Agent khác trỏ vào proxy: Base URL <code id="base">http://127.0.0.1:8317</code> (chuẩn OpenAI thêm <code>/v1</code>), API key là key đặt ở mục 3. Trong Keel, một profile <code>base_url</code> + <code>key_env</code> làm được việc này: key đọc từ biến môi trường, không ghi vào <code>cli.json</code>.</p>
+
+<h2 id="loi"><span class="n">6</span>Khi lỗi</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Triệu chứng</th><th>Làm</th></tr></thead>
+  <tbody>
+    <tr><td>Ô trạng thái trên cùng báo không phản hồi, trang quản lý không lên</td><td><code>keel ccs start</code></td></tr>
+    <tr><td>Agent báo 401 sau khi đổi key</td><td><code>keel ccs doctor</code></td></tr>
+    <tr><td>Thẻ tài khoản báo <code>token has been revoked</code> / <code>invalid grant</code></td><td><code>keel ccs auth &lt;provider&gt;</code></td></tr>
+    <tr><td>Proxy không tự chạy lại sau khi khởi động máy</td><td><code>keel ccs start</code></td></tr>
+    <tr><td><code>keel ccs</code> báo chưa cài ccs</td><td>cài CCS theo <a href="https://docs.ccs.kaitran.ca" target="_blank" rel="noopener">docs.ccs.kaitran.ca</a></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="gioi-han"><span class="n">7</span>Giới hạn</h2>
+<div class="note warn"><b>Một tài khoản cho mỗi provider.</b> <code>keel ccs</code> không có lệnh link thêm tài khoản (--add) hay đổi chế độ xoay vòng (<code>routing</code>, <code>pool</code>). Gộp nhiều tài khoản rồi xoay vòng là cách lách giới hạn sử dụng của từng tài khoản: điều khoản của các nhà cung cấp không cho phép, và token dễ bị thu hồi.</div>
+
+<footer>Keel · <code>keel ccs guide</code> mở trang này với cổng proxy lấy từ <code>~/.ccs/cliproxy/config.yaml</code>.</footer>
+</div>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var port = /^\d{2,5}$/.test(q.get("port") || "") ? q.get("port") : "8317";
+  var host = "127.0.0.1:" + port, base = "http://" + host;
+  document.getElementById("addr").textContent = host;
+  document.getElementById("panel").href = base + "/management.html";
+  document.getElementById("base").textContent = base;
+
+  function check() {
+    var dot = document.getElementById("dot"), state = document.getElementById("state");
+    dot.className = "dot"; state.textContent = "đang kiểm tra…";
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 2500);
+    // no-cors: we only learn whether something answers, never read the response
+    fetch(base + "/management.html", { mode: "no-cors", cache: "no-store", signal: ctl.signal })
+      .then(function () { dot.className = "dot ok"; state.textContent = "đang chạy"; })
+      .catch(function () { dot.className = "dot bad"; state.textContent = "không phản hồi — chạy keel ccs start"; })
+      .finally(function () { clearTimeout(t); });
+  }
+  document.getElementById("recheck").addEventListener("click", check);
+  check();
+
+  var prov = document.getElementById("prov"), paste = document.getElementById("paste");
+  function build() {
+    document.getElementById("authcmd").textContent = "keel ccs auth " + prov.value + (paste.checked ? " --paste" : "");
+    document.getElementById("acccmd").textContent = "keel ccs accounts " + prov.value;
+    document.getElementById("paste-steps").hidden = !paste.checked;
+  }
+  prov.addEventListener("change", build); paste.addEventListener("change", build); build();
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } finally { document.body.removeChild(ta); }
+    return Promise.resolve();
+  }
+  document.querySelectorAll(".cmd button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.previousElementSibling.textContent.split("\n")
+        .map(function (l) { return l.replace(/\s+#.*$/, ""); }).join("\n").trim();
+      copyText(text).then(function () {
+        b.textContent = "Đã copy"; b.classList.add("done");
+        setTimeout(function () { b.textContent = "Copy"; b.classList.remove("done"); }, 1500);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

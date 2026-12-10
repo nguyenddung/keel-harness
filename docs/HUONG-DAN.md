@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.2 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.3 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -235,6 +235,71 @@ Muốn dùng profile ccs khác thì thêm vào `cli.json`: `"ccs-gemini": {"labe
 | `append_system_prompt` · `claude_args` | thêm chỉ dẫn hệ thống; tham số luôn truyền cho claude |
 
 Lưu ý: lần đầu mở `keel` trong một thư mục mới, Claude Code vẫn hỏi bạn có tin cậy thư mục đó không. Đó là hộp thoại của Claude Code, bạn tự trả lời.
+
+### 2.8. Quản lý CCS / CLIProxy: `keel ccs`
+
+Phần này dành cho người đã cài [CCS](https://docs.ccs.kaitran.ca). CCS là CLI bọc ngoài CLIProxyAPI, một proxy chạy local (mặc định `http://127.0.0.1:8317`) giữ phiên đăng nhập OAuth của các provider. Máy không có lệnh `ccs` thì `keel ccs` chỉ báo chưa cài và không làm gì thêm.
+
+Bản HTML của mục này: `keel ccs guide`. Trang có ô báo proxy đang chạy hay không, nút mở trang quản lý, chỗ chọn provider để ghép lệnh và nút copy.
+
+`keel ccs` là menu mỏng bọc các lệnh của chính ccs. Keel chạy lệnh dạng danh sách tham số, không qua shell, và **không đọc, lưu hay in token/key nào**: key nằm trong trang quản lý và `ccs tokens`. Dòng đầu menu cho biết proxy có đang nghe không (Keel đọc `host`/`port` trong `~/.ccs/cliproxy/config.yaml`).
+
+```
+$ keel ccs
+⚓ CCS / CLIProxy  ·  proxy: ● đang chạy (127.0.0.1:8317)
+
+  1  Mở trang quản lý (ccs config)
+  2  Trạng thái + quota
+  3  Danh sách tài khoản
+  4  Đăng nhập provider…  (claude · codex · gemini …)
+  5  Bật / tắt / khởi động lại proxy
+  6  Sửa lỗi (ccs doctor --fix)
+```
+
+Mỗi mục đều có lệnh gõ thẳng, không cần mở menu:
+
+| Lệnh | Chạy | Dùng khi |
+|---|---|---|
+| `keel ccs ui` | `ccs config` | mở trang quản lý (dashboard) |
+| `keel ccs status` | `ccs cliproxy status` rồi `ccs cliproxy quota` | xem proxy, URL trang quản lý, quota |
+| `keel ccs accounts [provider]` | `ccs <provider> --accounts` (mặc định `claude`) | xem tài khoản đã link |
+| `keel ccs auth <provider>` | `ccs <provider> --auth` | link tài khoản của bạn cho một provider |
+| `keel ccs auth <provider> --paste` | `ccs <provider> --auth --paste-callback` | máy không có trình duyệt (SSH) |
+| `keel ccs start` · `stop` · `restart` | `ccs cliproxy <…>` | bật, tắt, khởi động lại proxy |
+| `keel ccs doctor` | `ccs doctor --fix` | agent báo 401 sau khi đổi key, cấu hình lệch |
+| `keel ccs guide` | mở trang hướng dẫn HTML (`plugins/keel/docs/ccs.html`) | xem hướng dẫn này kèm ô trạng thái proxy, nút copy lệnh |
+
+Provider: `claude` · `codex` · `gemini` · `agy` · `xai` · `kimi` · `iflow` · `kiro`.
+
+**Lần đầu (đặt key, một lần):** đây là lệnh của ccs, Keel không bọc lại vì chúng in key ra màn hình.
+
+```bash
+ccs tokens --regenerate-secret                   # secret đăng nhập trang quản lý
+ccs tokens --api-key "$(openssl rand -hex 24)"   # API key cho agent dùng proxy
+keel ccs restart
+ccs tokens --show                                # xem lại 2 key; đừng dán vào chat, issue hay log
+```
+
+**Đăng nhập trên máy không có trình duyệt** (`keel ccs auth claude --paste`):
+1. Lệnh in ra một URL `https://…/oauth/authorize?…`.
+2. Mở URL đó trên máy có trình duyệt, đăng nhập **tài khoản của bạn**, bấm Authorize.
+3. Trình duyệt chuyển tới `http://localhost:…/callback?code=…&state=…`. Trang có thể báo lỗi kết nối, không sao.
+4. Copy **nguyên URL** đó và dán về terminal. Proxy đổi code lấy token rồi lưu lại.
+
+**Dùng:**
+- `keel -P ccs`: mở `ccs claude` với giao diện Keel (mục 2.7). Đây là cách nên dùng.
+- Agent khác trỏ vào proxy: Base URL `http://127.0.0.1:8317` (chuẩn OpenAI thì thêm `/v1`), API key là key đặt ở bước "Lần đầu". Trong Keel, một profile `base_url` + `key_env` (mục 2.7) làm được việc này; key đọc từ biến môi trường, không ghi vào `cli.json`.
+
+**Khi lỗi:**
+
+| Triệu chứng | Làm |
+|---|---|
+| menu báo `○ chưa chạy`, trang quản lý không lên | `keel ccs start` |
+| agent báo 401 sau khi đổi key | `keel ccs doctor` |
+| thẻ tài khoản báo `token has been revoked` / `invalid grant` | `keel ccs auth <provider>` để đăng nhập lại |
+| proxy không tự chạy lại sau khi khởi động máy | `keel ccs start` |
+
+**Một tài khoản cho mỗi provider.** `keel ccs` không có lệnh link thêm tài khoản (`--add`) hay đổi chế độ xoay vòng (`routing`, `pool`). Gộp nhiều tài khoản rồi xoay vòng là cách lách giới hạn sử dụng của từng tài khoản. Điều khoản của các nhà cung cấp không cho phép làm vậy, và token dễ bị thu hồi.
 
 ---
 
@@ -918,6 +983,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
 | `keel [-P PROFILE] [--dry-run] [tham số claude…]` | mở Keel CLI (mục 2.7) |
 | `keel cli init` · `keel cli show` | tuỳ biến giao diện Keel CLI (mục 2.7) |
+| `keel ccs [ui\|status\|accounts\|auth <provider> [--paste]\|start\|stop\|restart\|doctor\|guide]` | menu quản lý CCS / CLIProxy; không tham số thì mở menu (mục 2.8) |
 | `keel cli theme [tên]` | liệt kê và xem trước theme, hoặc đặt theme mặc định: `ocean` · `forest` · `sunset` · `mono` (mục 2.7) |
 | `keel ci check [--base REF] [--junit F] [--json] [--only X]` · `keel ci init [--platform gitlab\|github] [--force]` | chặn cứng trên CI (mục 6.6) |
 | `keel bench [-n N] [--compare CMD] [--tokens] [--json]` | đo độ trễ hook và token luôn nạp (mục 9.1) |
@@ -1163,7 +1229,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                171 test
+    tests/test_keel.py                179 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

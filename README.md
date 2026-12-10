@@ -89,6 +89,7 @@ Ba công cụ cho độ kỹ và tốc độ:
 **Mới ở 1.0.2 (menu khi mở, profile qua CCS):**
 - **`keel` trần hỏi mở phiên nào:** trên terminal, gõ `keel` không kèm `-P` hiện một menu đánh số (Enter = mục 1, `q` = thoát). Danh sách là khoá `picker` trong `~/.config/keel/cli.json`: tên profile, hoặc `{"run": "<lệnh>"}` để chạy một launcher riêng. Có `-P`, `-p` hoặc `KEEL_PICKER=0` thì không hỏi.
 - **Profile `ccs`:** `keel -P ccs` mở `ccs claude` với giao diện Keel; ccs vẫn lo định tuyến. Keel đi qua `CCS_CLAUDE_PATH` và một shim ghép settings giao diện dưới file của ccs (ccs thắng mọi khoá nó đặt); file ghép quyền 600, xoá khi claude thoát. Profile ccs khác: `{"via": "ccs", "ccs_profile": "<tên>"}`.
+- **`keel ccs`:** menu quản lý CCS / CLIProxy: mở trang quản lý, trạng thái + quota, tài khoản, đăng nhập một tài khoản cho mỗi provider (`--paste` khi không có trình duyệt), bật/tắt proxy, `ccs doctor --fix`. Keel chỉ gọi lệnh của ccs, không đọc hay in token. Hướng dẫn: `keel ccs guide` (trang HTML) hoặc docs/HUONG-DAN.md mục 2.8.
 
 **Mới ở 1.0.1 (gợi ý lệnh `/`, keel-panel 1.1.0):**
 - **Gợi ý theo từ khoá, có dấu hay không dấu đều được:** gõ `/loi`, `/lỗi`, `/bug` → `/keel:debug`; `/chay` → `/keel:test`; `/pr`, `/mr`, `/push` → `/keel:ship`; `/len`, `/kehoach` → `/keel:plan`; `/soat` → `/keel:review`… Các dòng này hiện ngay dưới gợi ý của Claude Code.

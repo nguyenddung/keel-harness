@@ -618,6 +618,9 @@ def main(argv=None) -> int:
     if not argv or argv[0] == "launch" or (argv[0].startswith("-") and argv[0] not in ("-h", "--help")):
         import cli_launch
         return cli_launch.launch(argv[1:] if argv and argv[0] == "launch" else argv)
+    if argv[0] == "ccs":  # its own parser: `keel ccs -h` must reach it, not the top-level one
+        import ccs_menu
+        return ccs_menu.main(argv[1:])
     p = argparse.ArgumentParser(prog="keel", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="group", required=True)
@@ -685,6 +688,7 @@ def main(argv=None) -> int:
     a.set_defaults(fn=lambda a: __import__("cli_launch").cli_init(a.force) if a.action == "init"
                    else __import__("cli_launch").cli_theme(a.name) if a.action == "theme"
                    else __import__("cli_launch").cli_show())
+    sub.add_parser("ccs", help="menu for CCS / CLIProxy: dashboard, status, quota, sign-in, start/stop")
     a = sub.add_parser("ci", help="hard gate for CI: keel ci check | keel ci init")
     a.add_argument("action", choices=["check", "init"])
     a.add_argument("--base", help="(check) base commit/ref; default: from CI env or fork point")
