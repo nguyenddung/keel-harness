@@ -3,7 +3,7 @@
 
 Each day the bot installs the latest Claude Code, then records one row in docs/health/YYYY-MM.md:
 the Claude Code version, the test suite result and `claude plugin validate --strict` for the
-marketplace, keel and keel-panel. Claude Code ships almost daily, so this answers "does Keel still
+marketplace, keel and keel-panel. Claude Code ships almost daily; this answers "does Keel still
 work with today's Claude Code?" and leaves a dated trail. Re-running on the same day replaces that
 day's row; an unchanged row writes nothing.
 

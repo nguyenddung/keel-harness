@@ -8,7 +8,7 @@
 #      (main/master/develop/release* and tags are never touched)
 #   4. tools/health.py: install the latest Claude Code from npm, run the tests and
 #      `claude plugin validate --strict`, and record one dated row in
-#      docs/health/YYYY-MM.md (Claude Code ships almost daily, so most days add a row)
+#      docs/health/YYYY-MM.md (a new date each day, so every successful run adds a row and a commit)
 name: maintenance
 on:
   schedule:
