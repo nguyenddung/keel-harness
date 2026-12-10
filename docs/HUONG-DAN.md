@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.3 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.4 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -1277,7 +1277,7 @@ claude --plugin-dir plugins/keel plugin details keel     # thành phần + chi p
 claude --plugin-dir plugins/keel                         # thử ngay, không cần cài
 ```
 
-**Đo skill có kích hoạt không: `claude plugin eval`** (Claude Code ≥ 2.1.269). `plugins/keel/evals/` có các case viết bằng câu người dùng thật ("xử lý giúp tôi" kèm traceback, "soát code nhánh này", "hết ngày rồi"…). Mỗi case chạy hai lần, một lần **có** Keel và một lần **không có** Keel. Grader `tool_used: Skill` cho biết skill Keel có được gọi không; grader `llm` chấm hành vi. Case `plain-question` là đối chứng: một câu hỏi kiến thức thuần không được khởi động quy trình nào. Mỗi lần chạy và mỗi grader `llm` là một model call thật trên tài khoản của bạn, nên chạy thử với `--runs 1` trước.
+**Đo skill có kích hoạt không: `claude plugin eval`** (Claude Code ≥ 2.1.269). `plugins/keel/evals/` có các case viết bằng câu người dùng thật ("xử lý giúp tôi" kèm traceback, "soát code nhánh này", "hết ngày rồi", "thêm hàm…", "xác nhận giúp là nó chạy đúng chưa", "đẩy nhánh này lên rồi tạo merge request"…). Mỗi case chạy hai lần, một lần **có** Keel và một lần **không có** Keel. Grader `tool_used: Skill` cho biết skill Keel có được gọi không; grader `llm` chấm hành vi. Case `plain-question` là đối chứng: một câu hỏi kiến thức thuần không được khởi động quy trình nào. Mỗi lần chạy và mỗi grader `llm` là một model call thật trên tài khoản của bạn, nên chạy thử với `--runs 1` trước.
 
 ```bash
 claude plugin eval plugins/keel --runs 1 -j 4 --max-cost-usd 4 --no-publish

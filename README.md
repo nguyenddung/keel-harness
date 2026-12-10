@@ -86,6 +86,11 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 1.0.4 (eval cho tdd, verify, ship):**
+- **3 case eval mới** (11 case tất cả): "thêm hàm slugify…", "xác nhận giúp là nó chạy đúng chưa", "đẩy nhánh này lên rồi tạo merge request". Chạy cả bộ có Keel và không có Keel: lần đầu tiên eval cho thấy Keel tạo khác biệt thật. Ở case `tdd`, có Keel thì đạt, không có Keel thì không.
+- **`tdd` và `fix` khi không chạy được test** (không có shell, hoặc bạn tự áp code): Claude vẫn giữ đúng thứ tự, đưa test trước, nói rõ test phải fail thế nào, rồi mới đến code và lệnh chạy. Eval cho thấy trước đây Claude đưa code trước.
+- **Description của `tdd` và `verify` rõ hơn:** `tdd` bắt được "thêm hàm", "viết hàm" (trigger 4/5, behaviour 5/5); `verify` bắt được "xác nhận giúp", "chạy đúng chưa" (trigger 5/5).
+
 **Mới ở 1.0.3 (học từ docs và bài viết mới của Anthropic, 12/2026; `keel ccs`):**
 - **`keel ccs`:** menu quản lý CCS / CLIProxy: mở trang quản lý, trạng thái + quota, tài khoản, đăng nhập một tài khoản cho mỗi provider (`--paste` khi không có trình duyệt), bật/tắt proxy, `ccs doctor --fix`. Keel chỉ gọi lệnh của ccs, không đọc hay in token. Hướng dẫn: `keel ccs guide` (trang HTML) hoặc docs/HUONG-DAN.md mục 2.8.
 - **`keel plan goal <plan>`:** in một dòng `/goal` ghép từ các tiêu chí Done của plan, kèm lệnh `verified by:` của từng tiêu chí và trần số lượt. Dán vào phiên rồi rời máy: mỗi lần Claude định dừng, evaluator của `/goal` kiểm tra; chưa đạt thì Claude làm tiếp. Evaluator chỉ đọc hội thoại, nên điều kiện buộc Claude dán output kiểm chứng.
