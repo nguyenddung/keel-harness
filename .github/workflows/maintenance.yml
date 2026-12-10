@@ -6,6 +6,9 @@
 #      run the Keel CI gate on that commit, and push to main only if it passes
 #   3. delete remote branches already merged into main and idle for 3+ days
 #      (main/master/develop/release* and tags are never touched)
+#   4. tools/health.py: install the latest Claude Code from npm, run the tests and
+#      `claude plugin validate --strict`, and record one dated row in
+#      docs/health/YYYY-MM.md (Claude Code ships almost daily, so most days add a row)
 name: maintenance
 on:
   schedule:
@@ -31,16 +34,33 @@ jobs:
         run: python3 -m unittest tools/test_maintain.py -q
       - name: Fix drift
         run: python3 tools/maintain.py --fix --report "$GITHUB_STEP_SUMMARY" --message "$RUNNER_TEMP/msg.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Latest Claude Code
+        env:
+          DISABLE_AUTOUPDATER: "1"
+        run: npm install -g @anthropic-ai/claude-code && claude --version
+      - name: Health record
+        run: |
+          python3 -m unittest tools/test_health.py -q
+          python3 tools/health.py --message "$RUNNER_TEMP/health.txt" --report "$GITHUB_STEP_SUMMARY"
       - name: Commit, gate, push
         run: |
-          if git diff --quiet && git diff --cached --quiet; then
+          git add -u
+          if [ -d docs/health ]; then git add docs/health; fi
+          if git diff --cached --quiet; then
             echo "Không có gì cần commit." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -u
-          git commit -q -F "$RUNNER_TEMP/msg.txt"
+          if [ -s "$RUNNER_TEMP/msg.txt" ]; then
+            { cat "$RUNNER_TEMP/msg.txt"; echo; cat "$RUNNER_TEMP/health.txt"; } > "$RUNNER_TEMP/final.txt"
+          else
+            cp "$RUNNER_TEMP/health.txt" "$RUNNER_TEMP/final.txt"
+          fi
+          git commit -q -F "$RUNNER_TEMP/final.txt"
           git pull -q --rebase origin main
           python3 plugins/keel/scripts/keel.py ci check --base HEAD~1 --junit "$RUNNER_TEMP/gate.xml"
           git push origin HEAD:main

@@ -374,6 +374,7 @@ plugins/keel/
   tests/test_keel.py
 plugins/keel-panel/          mod: bảng plan trên ô nhập (hooks/register.tsx, test: claude plugin test)
 tools/maintain.py            bot bảo trì (đồng bộ docs, dọn nhánh)
+tools/health.py              nhật ký sức khoẻ hằng ngày (docs/health/YYYY-MM.md)
 tools/release_notes.py       ghi chú Release từ README (workflow release)
 .keel/learnings.md           sổ bài học của chính repo Keel
 ```
@@ -381,6 +382,8 @@ tools/release_notes.py       ghi chú Release từ README (workflow release)
 ## Bảo trì tự động
 
 - **`maintenance`** (GitHub Actions, 08:00 mỗi ngày): đồng bộ số skill/agent/test/version trong docs, nâng version trong `marketplace.json` (không bao giờ hạ), gỡ file rác bị track, chạy `keel ci check`, rồi commit `chore(maintenance): …` lên `main`. Bot cũng xoá các nhánh đã merge quá 3 ngày. Code của bot nằm ở `tools/maintain.py`, có test riêng.
+  Mỗi ngày bot còn cài **bản Claude Code mới nhất** từ npm, chạy test và `claude plugin validate --strict` (marketplace · keel · keel-panel), rồi ghi một dòng vào `docs/health/YYYY-MM.md`, commit `chore(health): <ngày> · Claude Code <bản> · <số> test ✔ · validate ✔`. Claude Code ra bản mới gần như mỗi ngày, nên hầu hết các ngày đều có một commit. Commit đó cho biết Keel còn chạy được với Claude Code hôm nay hay không. Test hoặc gate fail thì bot không push, và tab Actions báo đỏ. Code nằm ở `tools/health.py` (test: `tools/test_health.py`).
+- **`stale`** (thứ Hai hằng tuần): gắn nhãn `stale` cho issue im lặng 60 ngày và PR im lặng 30 ngày, rồi đóng sau 14 ngày nếu vẫn không ai động tới. Nhãn `pinned`, `security`, `keel-policy-change` và PR của Dependabot không bị đụng tới.
 - **Dependabot**: mỗi thứ Hai mở PR `chore(deps): …` để nâng phiên bản các GitHub Action.
 - **`release`**: push tag `v*` → trang Release trên GitHub, ghi chú lấy từ README; tag cũ chưa có Release được tạo bù.
 

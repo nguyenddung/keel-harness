@@ -1,0 +1,30 @@
+# Weekly clean-up of forgotten issues and PRs.
+# Issues: stale after 60 idle days, closed 14 days later. PRs: stale after 30, closed 14 later.
+# A comment or push removes the label. Labels pinned / security / keel-policy-change, and
+# Dependabot's "dependencies" PRs, are never touched.
+name: stale
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          days-before-issue-stale: 60
+          days-before-issue-close: 14
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: pinned,security
+          exempt-pr-labels: pinned,security,keel-policy-change,dependencies
+          stale-issue-message: "Issue này 60 ngày không có hoạt động nên được gắn nhãn `stale`. Nếu vẫn cần, hãy bình luận; nếu không, issue sẽ tự đóng sau 14 ngày."
+          stale-pr-message: "PR này 30 ngày không có hoạt động nên được gắn nhãn `stale`. Push hoặc bình luận để giữ lại; nếu không, PR sẽ tự đóng sau 14 ngày."
+          close-issue-message: "Đóng vì không có hoạt động. Mở lại bất cứ lúc nào nếu vẫn cần."
+          close-pr-message: "Đóng vì không có hoạt động. Mở lại bất cứ lúc nào nếu vẫn cần."
