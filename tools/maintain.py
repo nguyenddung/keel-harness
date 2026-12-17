@@ -11,6 +11,7 @@ What it keeps true:
   version   .claude-plugin/marketplace.json carries the plugin.json version
   json      every tracked .json file parses
   junk      no __pycache__/, *.pyc, .DS_Store tracked by git
+  learnings .keel/learnings.md lines naming a path or keel command that is gone (reported only)
   branches  (--prune-branches) remote branches already merged into main and idle for
             --min-age-days are deleted; main/master/develop/release* are never touched
 
@@ -159,6 +160,20 @@ def prune_branches(min_age_days: int, dry_run: bool) -> list[str]:
     return actions
 
 
+def stale_learnings() -> list[str]:
+    """Learnings lines that point at things gone from the repo; a report, never a failure."""
+    if not (PLUGIN / "scripts" / "keel_lib.py").exists():
+        return []
+    sys.path.insert(0, str(PLUGIN / "scripts"))
+    try:
+        import keel_lib as kl
+        return [f"learnings dòng {n}: {why}" for n, _line, why in kl.stale_learnings(ROOT, kl.keel_commands())]
+    except Exception as e:  # the bot must not fail on this check
+        return [f"learnings: không kiểm được ({e})"]
+    finally:
+        sys.path.remove(str(PLUGIN / "scripts"))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
@@ -184,11 +199,14 @@ def main(argv=None) -> int:
     mk_changes, mk_problems = sync_marketplace_version(f, args.fix)
     changes = sync_numbers(f, args.fix) + mk_changes + untrack_junk(args.fix)
     problems = check_json() + mk_problems
+    stale = stale_learnings()
     print(f"Keel {f['version']}: {f['skills']} skill · {f['agents']} agent · {f['tests']} test")
     for c in changes:
         print(("✔ " if args.fix else "! ") + c)
     for p in problems:
         print("✘ " + p)
+    for st in stale:
+        print("! " + st)
     if not changes and not problems:
         print("✔ không có gì lệch")
     if args.report:
@@ -197,6 +215,7 @@ def main(argv=None) -> int:
                      f"{f['tests']} test\n\n")
             fh.write("".join(f"- {c}\n" for c in changes) or "- không có gì lệch\n")
             fh.write("".join(f"- ✘ {p}\n" for p in problems))
+            fh.write("".join(f"- ! {st}\n" for st in stale))
     if args.message and changes:
         Path(args.message).write_text(
             "chore(maintenance): đồng bộ số liệu, version và dọn repo\n\n" +

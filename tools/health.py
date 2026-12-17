@@ -9,12 +9,16 @@ day's row; an unchanged row writes nothing.
 
   python3 tools/health.py [--date YYYY-MM-DD] [--message FILE] [--report FILE] [--root DIR]
 
-HEALTH_SKIP_TESTS=1 skips the test run (its own tests). Standard library only.
+It also says when the eval baseline (plugins/keel/evals/baseline.json, written by
+tools/eval_baseline.py) is due for a rerun: Claude Code moved EVAL_PATCH_GAP releases past it, to
+another major.minor, or it is older than EVAL_MAX_DAYS. The note goes to the report and the commit
+body, never into the table. HEALTH_SKIP_TESTS=1 skips the test run (its own tests). Standard library only.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import shutil
@@ -26,6 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {"marketplace": ".", "keel": "plugins/keel", "keel-panel": "plugins/keel-panel"}
 ICT = dt.timezone(dt.timedelta(hours=7))
+BASELINE = Path("plugins/keel/evals/baseline.json")
+EVAL_PATCH_GAP = 20
+EVAL_MAX_DAYS = 30
+EVAL_CMD = "claude plugin eval plugins/keel --ablation none --runs 3 → tools/eval_baseline.py"
 
 
 @dataclass
@@ -81,6 +89,32 @@ def record(root: Path, r: Result) -> tuple[Path, bool]:
     return path, True
 
 
+def _ver(v: str | None) -> tuple[int, ...] | None:
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def eval_note(root: Path, cli: str | None, today: str) -> str | None:
+    """A one-line reminder when the eval baseline is missing or stale for this Claude Code; else None."""
+    if not cli:
+        return None
+    try:
+        base = json.loads((root / BASELINE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return f"chưa có eval baseline — {EVAL_CMD}"
+    now, then = _ver(cli), _ver(base.get("claudeVersion"))
+    why = []
+    if now and then and (now[:2] != then[:2] or now[2] - then[2] >= EVAL_PATCH_GAP):
+        why.append(f"Claude Code {base.get('claudeVersion')} → {cli}")
+    try:
+        age = (dt.date.fromisoformat(today) - dt.date.fromisoformat(base.get("date", ""))).days
+    except ValueError:
+        age = EVAL_MAX_DAYS + 1
+    if age > EVAL_MAX_DAYS:
+        why.append(f"{age} ngày")
+    return f"eval cũ ({', '.join(why)}) — {EVAL_CMD}" if why else None
+
+
 def run_tests(root: Path) -> tuple[int, bool]:
     if os.environ.get("HEALTH_SKIP_TESTS") == "1":
         return 0, False
@@ -115,12 +149,15 @@ def main(argv=None) -> int:
     cli, val = claude_facts(root)
     r = Result(date=a.date, cli=cli, tests=tests, tests_ok=ok, validate=val)
     path, changed = record(root, r)
+    note = eval_note(root, cli, a.date)
     if a.message:
-        Path(a.message).write_text(message(r) + "\n", encoding="utf-8")
+        Path(a.message).write_text(message(r) + "\n" + (f"\n{note}\n" if note else ""), encoding="utf-8")
     if a.report:
         with open(a.report, "a", encoding="utf-8") as f:
             f.write(f"**Sức khoẻ:** `{row(r)}` → {path.relative_to(root)}{'' if changed else ' (không đổi)'}\n")
-    print(message(r))
+            if note:
+                f.write(f"**Eval:** {note}\n")
+    print(message(r) + (f"\n{note}" if note else ""))
     return 0
 
 

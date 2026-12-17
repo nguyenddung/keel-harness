@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.4 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.0.5 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -1239,7 +1239,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                180 test
+    tests/test_keel.py                185 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

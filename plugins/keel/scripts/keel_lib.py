@@ -8,6 +8,7 @@ from __future__ import annotations
 # keep this module light (no subprocess/typing/fnmatch at import time).
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -403,6 +404,65 @@ def learnings_count(root: Path) -> int:
         return 0
     return sum(1 for ln in text.splitlines() if ln.lstrip().startswith(("- ", "* ")))
 
+
+
+_TICK = re.compile(r"`([^`]+)`")
+_FILE_EXT = re.compile(r"\.(py|md|json|jsonl|ya?ml|toml|txt|sh|ts|js|html|cfg|ini)$")
+_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+
+
+def keel_commands(script_dir: Path | None = None) -> set:
+    """`keel <sub>` names, read from keel.py's source (no import: keel.py pulls in the CLI)."""
+    src = ((script_dir or Path(__file__).resolve().parent) / "keel.py").read_text(encoding="utf-8")
+    return set(re.findall(r"sub\.add_parser\(\s*\"([\w-]+)\"", src)) | {"ccs", "launch"}
+
+
+def _looks_like_path(word: str) -> bool:
+    if any(c in word for c in "<>*${}[]()|=,;\"'") or word.startswith(("-", "http")):
+        return False
+    return "/" in word or bool(_FILE_EXT.search(word))
+
+
+def _exists(root: Path, word: str, names: list) -> bool:
+    word = re.sub(r":\d+$", "", word).rstrip("/")
+    if (root / word).exists() or (Path(word).is_absolute() and Path(word).exists()):
+        return True
+    if not names:  # every file and folder, relative to root: the path may be relative to a subfolder
+        for f in _walk(root):
+            rel = f.relative_to(root).as_posix()
+            names.extend(["/" + rel] + ["/" + rel.rsplit("/", k)[0] for k in range(1, rel.count("/") + 1)])
+    return any(n.endswith("/" + word) for n in names)
+
+
+def _walk(root: Path):
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in _SKIP_DIRS]
+        for f in files:
+            yield Path(d) / f
+
+
+def stale_learnings(root: Path, commands: set) -> list:
+    """(line number, line, reason) for each learnings line naming a path or `keel <sub>` that is gone.
+
+    Notes that point at things that no longer exist send the next session the wrong way; this
+    is the cheap, mechanical half of reconciling memory with the repo. Only backticked text is read.
+    """
+    try:
+        text = (root / KEEL_DIR / "learnings.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out, names = [], []
+    for n, line in enumerate(text.splitlines(), 1):
+        gone = []
+        for span in _TICK.findall(line):
+            words = span.split()
+            if len(words) >= 2 and words[0] == "keel" and re.fullmatch(r"[a-z][\w-]*", words[1]) \
+                    and words[1] not in commands:
+                gone.append(f"`keel {words[1]}` không còn")
+            gone += [f"`{w}` không còn" for w in words if _looks_like_path(w) and not _exists(root, w, names)]
+        if gone:
+            out.append((n, line.strip(), "; ".join(gone)))
+    return out
 
 LOCKED_PLAN_STATUSES = ("approved", "in-progress")
 

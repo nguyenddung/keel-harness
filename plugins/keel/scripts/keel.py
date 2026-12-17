@@ -644,6 +644,17 @@ def init_cmd(args) -> int:
                           args.chain, args.prepush, args.private)
 
 
+def learnings_check(_args) -> int:
+    root = kl.repo_root(Path.cwd()) or Path.cwd()
+    stale = kl.stale_learnings(root, kl.keel_commands())
+    if not stale:
+        print(f"✔ learnings: {kl.learnings_count(root)} dòng, không dòng nào trỏ tới thứ đã mất")
+        return 0
+    print(kl.notice("LEARNINGS CŨ", [f"dòng {n}: {why} — {line[:90]}" for n, line, why in stale],
+                    "sửa hoặc xoá các dòng này trong .keel/learnings.md"))
+    return 1
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     # `keel`, `keel -P deepseek`, `keel -c`, `keel launch …` start the Keel CLI (Claude Code).
@@ -734,6 +745,8 @@ def main(argv=None) -> int:
     a.add_argument("--force", action="store_true", help="(init) refresh the vendored copy/workflow")
     a.set_defaults(fn=lambda a: __import__("ci_gate").check(_root(), a.base, a.junit, a.json, a.only)
                    if a.action == "check" else __import__("ci_gate").init(_root(), a.platform, a.force))
+    a = sub.add_parser("learnings", help="check .keel/learnings.md for lines naming gone paths or commands")
+    a.add_argument("action", choices=["check"]); a.set_defaults(fn=learnings_check)
     a = sub.add_parser("bench", help="measure hook latency and always-on token cost")
     a.add_argument("-n", type=int, default=30)
     a.add_argument("--compare", help="another hook command to time with the same payloads")
