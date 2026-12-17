@@ -48,6 +48,14 @@ class MaintainTest(unittest.TestCase):
     def test_synced_tree_is_clean(self):
         self.assertEqual(0, self.run_tool("--check").returncode)
 
+    def test_stale_learnings_reported_not_failed(self):
+        shutil.copytree(REPO / "plugins/keel/scripts", self.root / "plugins/keel/scripts")
+        (self.root / ".keel").mkdir()
+        (self.root / ".keel" / "learnings.md").write_text("- run `tools/gone.py` daily\n", encoding="utf-8")
+        out = self.run_tool("--check")
+        self.assertEqual(0, out.returncode, out.stdout + out.stderr)
+        self.assertIn("learnings dòng 1: `tools/gone.py` không còn", out.stdout)
+
     def test_doc_counts_drift_is_fixed(self):
         guide = self.root / "docs" / "HUONG-DAN.md"
         text = guide.read_text()

@@ -50,6 +50,26 @@ class HealthTest(unittest.TestCase):
         rows = [ln for ln in path.read_text().splitlines() if ln.startswith("| 2026-12-1")]
         self.assertEqual(["2026-12-11", "2026-12-12"], [ln.split("|")[1].strip() for ln in rows])
 
+    def _baseline(self, version, date):
+        import json
+        f = self.root / "plugins" / "keel" / "evals" / "baseline.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"claudeVersion": version, "date": date}), encoding="utf-8")
+
+    def test_eval_stale_when_claude_moved_on_or_baseline_old(self):
+        self.assertIn("chưa có eval baseline", health.eval_note(self.root, "2.1.351", "2026-12-17"))
+        self._baseline("2.1.318", "2026-12-10")
+        self.assertIn("eval cũ", health.eval_note(self.root, "2.1.351", "2026-12-17"))  # 33 bản patch
+        self._baseline("2.1.340", "2026-11-01")
+        self.assertIn("eval cũ", health.eval_note(self.root, "2.1.351", "2026-12-17"))  # 46 ngày
+        self._baseline("2.0.990", "2026-12-16")
+        self.assertIn("eval cũ", health.eval_note(self.root, "2.1.351", "2026-12-17"))  # khác minor
+
+    def test_eval_fresh_gives_no_note(self):
+        self._baseline("2.1.340", "2026-12-10")
+        self.assertIsNone(health.eval_note(self.root, "2.1.351", "2026-12-17"))
+        self.assertIsNone(health.eval_note(self.root, None, "2026-12-17"))
+
     def test_parse_test_count(self):
         self.assertEqual(180, health.ran_count("....\n------\nRan 180 tests in 22.5s\n\nOK\n"))
         self.assertEqual(0, health.ran_count("boom"))

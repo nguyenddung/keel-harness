@@ -22,4 +22,4 @@ The list, then ask which ones to apply. Apply only the approved ones; never edit
 Append a 3-line summary to the plan's Log.
 
 ## Learnings
-Keep `.keel/learnings.md` as the repo's memory across sessions (session start points to it). Add what you judge worth knowing next time — successes and conventions too, not only failures — one `- ` line each. Merge duplicates and drop lines that went stale; keep it under ~60 lines.
+Keep `.keel/learnings.md` as the repo's memory across sessions (session start points to it). Add what you judge worth knowing next time — successes and conventions too, not only failures — one `- ` line each. Merge duplicates and drop lines that went stale; keep it under ~60 lines. `keel learnings check` lists lines that name a path or `keel` command that no longer exists; fix or drop those first.
