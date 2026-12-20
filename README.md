@@ -97,6 +97,16 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 1.1.0 (gọn hơn cho Claude Code 2.1.353, cài CCS cùng Keel, logo mới):**
+- **Logo và banner mới:** tàu cướp biển lao thẳng tới, sống tàu là lưỡi kiếm đỏ, Kraken một mắt phía sau. Icon plugin dùng bản rút gọn để rõ ở cỡ nhỏ.
+- **`research` chạy `context: fork`:** tài liệu tra cứu nằm trong một agent riêng, context chính chỉ nhận câu trả lời, nguồn và đường dẫn note.
+- **Ít token hơn mỗi phiên:** `worktree` chỉ chạy khi gõ `/keel:worktree` (`/keel:go` tự tạo `git worktree` khi cần); mô tả của `verify`, `tdd`, `debug`, `fix` gọn hơn, giữ nguyên các cụm từ kích hoạt. Token luôn nạp thực tế giảm khoảng 10%.
+- **Hook `Interrupt`:** audit log ghi lại những lượt bạn phải dừng Claude (chỉ ghi ai dừng, không ghi nội dung); `/keel:retro` dùng tín hiệu này để tìm chỗ tốn công nhất.
+- **Cài proxy CCS cùng Keel:** `keel install-cli --with-ccs`, `keel ccs install`, `keel ccs update` (npm `@kaitranntt/ccs`, cần Node.js 18+); menu `keel ccs` tự hỏi cài khi máy chưa có.
+- **keel-panel 1.1.1:** có icon, lỗi của panel không còn chặn prompt hay lệnh, test theo API mod mới; `claude plugin validate --strict` xanh lại sau 10 ngày đỏ.
+- **Không ghi công Claude Code** trong commit và PR của repo này (`.claude/settings.json`).
+- **Đo chất lượng:** 19 case eval chạy mô phỏng, chấm mù 2 lần mỗi bản: 1.0.5 và 1.1.0 cùng đạt 38/38, gọi đúng skill 24/24, điểm hữu ích 4,47/5 như nhau. 192 test.
+
 **Mới ở 1.0.4 (eval cho tdd, verify, ship):**
 - **3 case eval mới** (11 case tất cả): "thêm hàm slugify…", "xác nhận giúp là nó chạy đúng chưa", "đẩy nhánh này lên rồi tạo merge request". Chạy cả bộ có Keel và không có Keel: lần đầu tiên eval cho thấy Keel tạo khác biệt thật. Ở case `tdd`, có Keel thì đạt, không có Keel thì không.
 - **`tdd` và `fix` khi không chạy được test** (không có shell, hoặc bạn tự áp code): Claude vẫn giữ đúng thứ tự, đưa test trước, nói rõ test phải fail thế nào, rồi mới đến code và lệnh chạy. Eval cho thấy trước đây Claude đưa code trước.
