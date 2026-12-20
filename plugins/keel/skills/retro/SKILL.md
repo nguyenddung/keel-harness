@@ -7,7 +7,7 @@ description: Retrospective from the Keel audit log — what slowed the work and 
 
 ## Gather facts
 - The plan Log and what changed vs the plan.
-- `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py" audit --days 1 --project <repo>`: tool failures, gate warnings, skills used, subagents run.
+- `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py" audit --days 1 --project <repo>`: tool failures, gate warnings, skills used, subagents run, and `Interrupt` events (turns the user had to stop — usually the costliest moments).
 - Moments in this conversation where you guessed, retried, were corrected by the user, or waited on a permission prompt.
 
 ## Findings (most costly first, max 7)

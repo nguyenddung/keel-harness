@@ -32,6 +32,17 @@ Trong phiên Claude Code cũng có thể gõ `/plugin marketplace add ~/code/kee
 
 Muốn thử mà chưa cài: `claude --plugin-dir ~/code/keel/plugins/keel`.
 
+**Lệnh `keel` và proxy CCS** (một lần trên mỗi máy, cần Node.js 18+):
+
+```bash
+keel install-cli --with-ccs   # chưa có lệnh keel: python3 <plugin>/scripts/keel.py install-cli --with-ccs
+keel ccs ui              # cấu hình CCS lần đầu
+keel ccs auth claude     # đăng nhập tài khoản của bạn
+keel -P ccs              # mở Claude Code qua proxy, giao diện Keel
+```
+
+`--with-ccs` cài [CCS](https://docs.ccs.kaitran.ca) (`npm install -g @kaitranntt/ccs@latest`). Đã có lệnh `keel` thì chỉ cần `keel ccs install`; `keel ccs update` để cập nhật.
+
 ## Cập nhật
 
 Mỗi khi Keel có bản mới, **một lệnh** cập nhật mọi chỗ Keel đang cài (scope `user`, và `project`/`local` của từng project):

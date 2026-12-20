@@ -895,6 +895,51 @@ class KeelCcsTest(unittest.TestCase):
         self.assertNotIn("--add", page.split("<script")[0].replace("(--add)", ""))  # only named in the limits note
         self.assertIn("Mở hướng dẫn", self.ccs(answer="q\n").stdout)
 
+    def fake_npm(self, rc=0):
+        npm_dir = Path(self.tmp.name) / "npmbin"
+        npm_dir.mkdir(exist_ok=True)
+        (npm_dir / "npm").write_text(f'#!/bin/sh\necho "$*" >> "{self.log}.npm"\nexit {rc}\n')
+        (npm_dir / "npm").chmod(0o755)
+        return npm_dir
+
+    def test_install_runs_npm_global_install_without_a_shell(self):
+        npm_dir = self.fake_npm()
+        self.env["PATH"] = f"{npm_dir}{os.pathsep}/usr/bin:/bin"          # no ccs yet
+        for action in ("install", "update"):
+            proc = self.ccs(action)
+            self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertEqual(["install -g @kaitranntt/ccs@latest"] * 2,
+                         Path(f"{self.log}.npm").read_text().splitlines())
+        self.assertIn("chưa có trong PATH", proc.stdout)
+        self.assertIn("keel ccs auth claude", proc.stdout)
+
+    def test_install_without_npm_or_with_npm_error(self):
+        self.env["PATH"] = "/nonexistent"
+        proc = subprocess.run(["/bin/sh", "-c", f'"{sys.executable}" "{CLI}" ccs install'],
+                              capture_output=True, text=True, env=self.env)
+        self.assertEqual(1, proc.returncode)
+        self.assertIn("Node.js 18+", proc.stderr)
+        self.env["PATH"] = f"{self.fake_npm(rc=243)}{os.pathsep}/usr/bin:/bin"
+        proc = self.ccs("install")
+        self.assertEqual(243, proc.returncode)
+        self.assertIn("EACCES", proc.stderr)
+
+    def test_missing_ccs_points_to_keel_ccs_install(self):
+        self.env["PATH"] = "/usr/bin:/bin"
+        self.assertIn("keel ccs install", self.ccs("status").stderr)
+
+    def test_install_cli_with_ccs(self):
+        npm_dir = self.fake_npm()
+        self.env["PATH"] = f"{npm_dir}{os.pathsep}/usr/bin:/bin"
+        proc = subprocess.run([sys.executable, str(CLI), "install-cli", "--with-ccs"],
+                              capture_output=True, text=True, env=self.env)
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertTrue((self.home / ".local" / "bin" / "keel").exists())
+        self.assertEqual(["install -g @kaitranntt/ccs@latest"], Path(f"{self.log}.npm").read_text().splitlines())
+        plain = subprocess.run([sys.executable, str(CLI), "install-cli"], capture_output=True, text=True,
+                               env=self.env)
+        self.assertIn("keel ccs install", plain.stdout)
+
     def test_listed_in_keel_help(self):
         proc = subprocess.run([sys.executable, str(CLI), "-h"], capture_output=True, text=True, env=self.env)
         self.assertIn("ccs", proc.stdout)
@@ -2039,3 +2084,45 @@ class NoticeTest(HookTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeanSharpTest(RepoTestCase):
+    """1.1.0: Interrupt events reach the audit log; forked and manual-only skills stay consistent."""
+
+    def audit_records(self):
+        d = Path(self.env["KEEL_STATE_DIR"]) / "audit"
+        return [json.loads(line) for f in sorted(d.glob("*.jsonl")) for line in f.read_text().splitlines()]
+
+    def test_interrupt_is_audited_without_text(self):
+        self.hook("audit", {"hook_event_name": "Interrupt", "session_id": "s1", "cwd": str(self.root),
+                            "source": "user", "prompt": "secret words"})
+        rec = [r for r in self.audit_records() if r.get("event") == "Interrupt"]
+        self.assertEqual(1, len(rec))
+        self.assertEqual("user", rec[0]["by"])
+        self.assertNotIn("secret words", json.dumps(rec[0]))
+
+    def test_interrupt_hook_is_registered_async(self):
+        hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
+        entry = hooks["Interrupt"][0]["hooks"][0]
+        self.assertTrue(entry.get("async"))
+        self.assertIn("audit", entry["command"])
+
+    def test_forked_and_manual_skills(self):
+        def front(name):
+            text = (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            return text.split("---")[1]
+        self.assertIn("context: fork", front("research"))
+        self.assertIn("$ARGUMENTS", (PLUGIN / "skills" / "research" / "SKILL.md").read_text())
+        for name in ("worktree", "toggle"):
+            with self.subTest(skill=name):
+                self.assertIn("disable-model-invocation: true", front(name))
+        # the handoff-day-end eval expects handoff to fire on its own
+        self.assertNotIn("disable-model-invocation", front("handoff"))
+        # a skill Claude cannot invoke must not be a step other skills tell Claude to run
+        for path in (PLUGIN / "skills").glob("*/SKILL.md"):
+            if path.parent.name in ("worktree", "toggle"):
+                continue
+            body = path.read_text(encoding="utf-8")
+            for name in ("worktree",):
+                with self.subTest(skill=path.parent.name, refers=name):
+                    self.assertNotRegex(body, rf"use (the )?`?{name}`? skill|`{name}` if")

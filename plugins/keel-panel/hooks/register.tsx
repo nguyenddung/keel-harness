@@ -199,7 +199,7 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await setSlash($, '')
+    await setSlash($, '').catch(() => undefined)
 
     return next(e)
   })
@@ -214,7 +214,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (CHANGING.has(e.tool)) {
-      await refresh($)
+      await refresh($).catch(() => undefined)
     }
 
     return ran
@@ -222,7 +222,7 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const ran = await next(e)
-    await refresh($)
+    await refresh($).catch(() => undefined)
 
     return ran
   })

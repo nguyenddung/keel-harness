@@ -13,6 +13,7 @@ provider's per-account limits, which their terms forbid, and gets tokens revoked
     keel ccs start|stop|restart   ccs cliproxy <action>
     keel ccs doctor               ccs doctor --fix
     keel ccs guide                open the HTML guide (docs/ccs.html) in the browser
+    keel ccs install | update     npm install -g @kaitranntt/ccs@latest (needs Node.js 18+)
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from pathlib import Path
 PROVIDERS = ["claude", "codex", "gemini", "agy", "xai", "kimi", "iflow", "kiro"]
 DEFAULT_ADDR = ("127.0.0.1", 8317)
 GUIDE = Path(__file__).resolve().parent.parent / "docs" / "ccs.html"
+PACKAGE = "@kaitranntt/ccs"
 
 
 def proxy_addr(home: Path | None = None) -> tuple[str, int]:
@@ -69,6 +71,29 @@ def guide() -> int:
     return 0
 
 
+def install() -> int:
+    """Install or update CCS from npm (argument list, no shell). Logging in stays with the user."""
+    npm = shutil.which("npm")
+    if not npm:
+        sys.stderr.write("keel: cần Node.js 18+ và npm để cài CCS (https://nodejs.org), rồi chạy lại "
+                         "`keel ccs install`.\n")
+        return 1
+    cmd = [npm, "install", "-g", f"{PACKAGE}@latest"]
+    sys.stdout.write(f"→ npm install -g {PACKAGE}@latest\n")
+    sys.stdout.flush()
+    rc = subprocess.run(cmd).returncode
+    if rc != 0:
+        sys.stderr.write("keel: npm báo lỗi. Nếu là lỗi quyền (EACCES): `npm config set prefix ~/.npm-global`, "
+                         "thêm ~/.npm-global/bin vào PATH, rồi chạy lại `keel ccs install`.\n")
+        return rc
+    if not shutil.which("ccs"):
+        sys.stdout.write("Đã cài, nhưng lệnh `ccs` chưa có trong PATH: thêm \"$(npm config get prefix)/bin\" "
+                         "vào PATH.\n")
+    sys.stdout.write("Tiếp theo: `keel ccs ui` (cấu hình lần đầu) · `keel ccs auth claude` (đăng nhập tài khoản "
+                     "của bạn) · `keel -P ccs` (mở Claude Code qua proxy).\n")
+    return 0
+
+
 ACTIONS = {
     "ui": lambda: run("config"),
     "status": status,
@@ -77,6 +102,8 @@ ACTIONS = {
     "restart": lambda: run("cliproxy", "restart"),
     "doctor": lambda: run("doctor", "--fix"),
     "guide": guide,
+    "install": install,
+    "update": install,
 }
 
 
@@ -122,7 +149,8 @@ def menu() -> int:
              ("Đăng nhập provider…  (" + " · ".join(PROVIDERS[:3]) + " …)", "auth"),
              ("Bật / tắt / khởi động lại proxy", "proxy"),
              ("Sửa lỗi (ccs doctor --fix)", "doctor"),
-             ("Mở hướng dẫn (trang HTML)", "guide")]
+             ("Mở hướng dẫn (trang HTML)", "guide"),
+             ("Cài / cập nhật CCS (npm)", "install")]
     while True:
         addr = proxy_addr()
         state = (f"● đang chạy ({addr[0]}:{addr[1]})" if proxy_up(addr)
@@ -156,11 +184,21 @@ def main(argv: list[str]) -> int:
     p.add_argument("--paste", action="store_true",
                    help="(auth) print the login URL and paste the callback back (no browser on this machine)")
     args = p.parse_args(argv)
-    if args.action == "guide":  # readable before ccs is installed
-        return guide()
+    if args.action in ("guide", "install", "update"):  # usable before ccs is installed
+        return ACTIONS[args.action]()
     if not shutil.which("ccs"):
-        sys.stderr.write("keel: chưa cài ccs (CCS / CLIProxy). Cài theo hướng dẫn của CCS, rồi chạy lại "
-                         "`keel ccs`. Xem docs/HUONG-DAN.md, mục CCS.\n")
+        if args.action is None and sys.stdin.isatty():
+            sys.stdout.write(f"Chưa cài CCS (proxy CLIProxy). Cài ngay bằng npm ({PACKAGE})? [y/N] ")
+            sys.stdout.flush()
+            try:
+                yes = input().strip().lower() in ("y", "yes", "c", "có", "co")
+            except (EOFError, KeyboardInterrupt):
+                yes = False
+            if yes and install() == 0 and shutil.which("ccs"):
+                return menu()
+            return 1
+        sys.stderr.write("keel: chưa cài ccs (CCS / CLIProxy). Cài bằng `keel ccs install` "
+                         "(npm, cần Node.js 18+), rồi chạy lại. Xem docs/HUONG-DAN.md, mục CCS.\n")
         return 1
     if args.action is None:
         return menu()

@@ -219,6 +219,9 @@ def audit(payload: dict) -> int:
         rec["agent"] = payload.get("agent_type") or payload.get("subagent_type")
     elif event in ("SessionStart", "SessionEnd"):
         rec["source"] = payload.get("source") or payload.get("reason")
+    elif event == "Interrupt":  # who stopped the turn (user, another session, system); never text
+        by = payload.get("source") or payload.get("reason") or payload.get("interrupted_by")
+        rec["by"] = by if isinstance(by, str) else None
     kl.audit_write(rec, cfg)
     return 0
 

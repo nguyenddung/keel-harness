@@ -21,6 +21,7 @@ const BAND = {
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows: 20,
     bodyColumns: 80,
@@ -52,6 +53,11 @@ async function start($: any) {
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
 }
 
+// Helpers take `$: any` like start(): the engine fills origin/presentation for a test run.
+function panelCommand($: any) {
+  return $.command.run({ command: 'keel-panel', args: '' })
+}
+
 function complete($: any, text: string) {
   return $.prompt.autocomplete({ text, cursor: text.length, token: text.split(' ').pop(), start: text.lastIndexOf(' ') + 1 })
 }
@@ -72,18 +78,18 @@ test('/keel-panel cycles compact → full → hidden → compact', async ($, on)
   engine(on, { '261203-ui': PLAN })
   await start($)
 
-  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('đầy đủ')
+  expect((await panelCommand($)).text).toContain('đầy đủ')
   let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /T1/ }))?.text).toBe('✔ T1 — theme tokens')
   expect((await ui.find({ type: 'Text', text: /T3/ }))?.text).toBe('○ T3 — banner')
   await ui.unmount()
 
-  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('ẩn')
+  expect((await panelCommand($)).text).toContain('ẩn')
   ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await ui.unmount()
 
-  expect((await $.command.run({ command: 'keel-panel', args: '' })).text).toContain('gọn')
+  expect((await panelCommand($)).text).toContain('gọn')
 })
 
 test('the band steps aside while a slash command is typed', async ($, on) => {

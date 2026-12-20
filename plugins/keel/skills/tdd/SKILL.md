@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Drives a code change test-first — one failing test per behaviour, the minimal code to pass, then refactor; also how to hand over test and code in that order when tests cannot run here. Use when adding or changing a function, method, class, endpoint or rule ("thêm hàm", "viết hàm", "thêm method", "implement", "TDD", "viết test trước").
+description: Drives a code change test-first — one failing test per behaviour, minimal code to pass, then refactor. Use when adding or changing a function, method, class, endpoint or rule ("thêm hàm", "viết hàm", "thêm method", "implement", "TDD", "viết test trước").
 ---
 
 # TDD — red, green, refactor, one vertical slice at a time

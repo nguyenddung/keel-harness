@@ -1,9 +1,14 @@
 ---
 name: research
+context: fork
 description: Answer a technical question from primary sources (docs, source, changelogs) and save a cited note. Use when choosing a library or API, checking dependency behaviour or versions, or for "research", "tìm hiểu", "tra cứu".
 ---
 
 # Research — answer with sources, save the note
+
+You run in a forked context: the conversation is not visible, so work from this question and return only the answer, the note path and caveats.
+
+Question: $ARGUMENTS
 
 ## Steps
 1. Write the question in one sentence, and what decision it feeds.
