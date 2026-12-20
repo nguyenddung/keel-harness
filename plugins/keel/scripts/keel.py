@@ -13,7 +13,7 @@
                                         part: all | guard | gate | audit | context | verify
                                         no on/off = flip; --repo = only this repo
   keel.py gate <warn|block|off> [--repo]
-  keel.py install-cli                   put a `keel` command in ~/.local/bin
+  keel.py install-cli [--with-ccs]      put a `keel` command in ~/.local/bin (+ CCS proxy)
   keel.py prepush install [--chain] [--force]
                                         add Keel's git pre-push hook to this clone
   keel.py prepush uninstall | status    remove it (restoring a chained hook) / show it
@@ -417,6 +417,12 @@ def install_cli(_args) -> int:
     print(f"installed {target} → {Path(__file__).resolve()}")
     if str(target.parent) not in os.environ.get("PATH", "").split(os.pathsep):
         print(f"  lưu ý: {target.parent} chưa có trong PATH")
+    import shutil
+    if getattr(_args, "with_ccs", False):
+        import ccs_menu
+        return ccs_menu.install()
+    if not shutil.which("ccs"):
+        print("  proxy CCS chưa cài: `keel ccs install` (hoặc `keel install-cli --with-ccs`)")
     return 0
 
 
@@ -688,7 +694,9 @@ def main(argv=None) -> int:
     a.add_argument("--repo", action="store_true"); a.set_defaults(fn=toggle)
     a = sub.add_parser("gate"); a.add_argument("mode", choices=["warn", "block", "off"])
     a.add_argument("--repo", action="store_true"); a.set_defaults(fn=gate)
-    a = sub.add_parser("install-cli"); a.set_defaults(fn=install_cli)
+    a = sub.add_parser("install-cli")
+    a.add_argument("--with-ccs", action="store_true", help="also install CCS (npm @kaitranntt/ccs)")
+    a.set_defaults(fn=install_cli)
     a = sub.add_parser("upgrade", help="update Keel everywhere it is installed (marketplace + every scope)")
     a.add_argument("--dry-run", action="store_true", help="only print the commands")
     a.add_argument("--marketplace", default="keel")

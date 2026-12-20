@@ -238,7 +238,7 @@ Lưu ý: lần đầu mở `keel` trong một thư mục mới, Claude Code vẫ
 
 ### 2.8. Quản lý CCS / CLIProxy: `keel ccs`
 
-Phần này dành cho người đã cài [CCS](https://docs.ccs.kaitran.ca). CCS là CLI bọc ngoài CLIProxyAPI, một proxy chạy local (mặc định `http://127.0.0.1:8317`) giữ phiên đăng nhập OAuth của các provider. Máy không có lệnh `ccs` thì `keel ccs` chỉ báo chưa cài và không làm gì thêm.
+Chưa có [CCS](https://docs.ccs.kaitran.ca) thì cài bằng `keel ccs install` (hoặc `keel install-cli --with-ccs` khi cài lệnh `keel`); Keel chạy `npm install -g @kaitranntt/ccs@latest`, cần Node.js 18+. `keel ccs update` để cập nhật, và `keel ccs` (menu) tự hỏi có cài không khi máy chưa có. Keel không đăng nhập tài khoản giúp bạn: bước đó vẫn là `keel ccs auth <provider>`. CCS là CLI bọc ngoài CLIProxyAPI, một proxy chạy local (mặc định `http://127.0.0.1:8317`) giữ phiên đăng nhập OAuth của các provider. Máy chưa có lệnh `ccs` thì `keel ccs` hỏi có cài không (chạy trong terminal), còn các lệnh thẳng như `keel ccs status` chỉ báo chưa cài và chỉ lệnh `keel ccs install`.
 
 Bản HTML của mục này: `keel ccs guide`. Trang có ô báo proxy đang chạy hay không, nút mở trang quản lý, chỗ chọn provider để ghép lệnh và nút copy.
 
@@ -260,6 +260,7 @@ Mỗi mục đều có lệnh gõ thẳng, không cần mở menu:
 
 | Lệnh | Chạy | Dùng khi |
 |---|---|---|
+| `keel ccs install` · `update` | `npm install -g @kaitranntt/ccs@latest` | cài hoặc cập nhật CCS (cần Node.js 18+) |
 | `keel ccs ui` | `ccs config` | mở trang quản lý (dashboard) |
 | `keel ccs status` | `ccs cliproxy status` rồi `ccs cliproxy quota` | xem proxy, URL trang quản lý, quota |
 | `keel ccs accounts [provider]` | `ccs <provider> --accounts` (mặc định `claude`) | xem tài khoản đã link |
@@ -575,8 +576,6 @@ Tạo worktree bên cạnh repo, ví dụ `git worktree add ../my-service-wt-htt
 Dùng khi checkout chính đang dở việc khác, khi đang đứng trên nhánh bảo vệ, hoặc khi muốn **chạy nhiều phiên Claude song song**, mỗi phiên một worktree.
 
 ### 4.13. `/keel:handoff`: bàn giao giữa các phiên
-
-Từ 1.1.0 skill này chỉ chạy khi bạn gõ `/keel:handoff`.
 
 Ghi `.keel/handoff/<YYMMDD-HHMM>-<slug>.md`, gồm: goal, plan, nhánh@SHA, đã xong gì, đang dở gì (chính xác), evidence, các bước tiếp theo, quyết định đã chốt, ngõ cụt (đừng thử lại), câu hỏi mở, file và lệnh quan trọng.
 
@@ -989,7 +988,7 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel status` | trạng thái các công tắc |
 | `keel toggle <part> [on\|off] [--repo]` · `keel gate <mode>` | bật/tắt (mục 8.5) |
 | `keel prepush install [--chain] [--force]` · `uninstall` · `status` | git pre-push hook (mục 6.5) |
-| `keel install-cli` | cài lệnh `keel` vào `~/.local/bin` |
+| `keel install-cli [--with-ccs]` | cài lệnh `keel` vào `~/.local/bin`; `--with-ccs` cài luôn proxy CCS |
 | `keel upgrade [--dry-run]` | cập nhật Keel ở mọi scope đang cài (marketplace + user/project/local), trỏ lệnh `keel` sang bản mới (mục 13.5) |
 | `keel init [--dry-run] [--force] [--chain] [--no-prepush]` | thiết lập repo (mục 2.6) |
 | `keel state` | trạng thái repo dạng JSON: nhánh, chế độ, evidence, plan… (`/keel:go` dùng lệnh này) |
@@ -1243,7 +1242,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                188 test
+    tests/test_keel.py                192 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
