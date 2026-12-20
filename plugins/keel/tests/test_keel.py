@@ -2039,3 +2039,43 @@ class NoticeTest(HookTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeanSharpTest(RepoTestCase):
+    """1.1.0: Interrupt events reach the audit log; forked and manual-only skills stay consistent."""
+
+    def audit_records(self):
+        d = Path(self.env["KEEL_STATE_DIR"]) / "audit"
+        return [json.loads(line) for f in sorted(d.glob("*.jsonl")) for line in f.read_text().splitlines()]
+
+    def test_interrupt_is_audited_without_text(self):
+        self.hook("audit", {"hook_event_name": "Interrupt", "session_id": "s1", "cwd": str(self.root),
+                            "source": "user", "prompt": "secret words"})
+        rec = [r for r in self.audit_records() if r.get("event") == "Interrupt"]
+        self.assertEqual(1, len(rec))
+        self.assertEqual("user", rec[0]["by"])
+        self.assertNotIn("secret words", json.dumps(rec[0]))
+
+    def test_interrupt_hook_is_registered_async(self):
+        hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
+        entry = hooks["Interrupt"][0]["hooks"][0]
+        self.assertTrue(entry.get("async"))
+        self.assertIn("audit", entry["command"])
+
+    def test_forked_and_manual_skills(self):
+        def front(name):
+            text = (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            return text.split("---")[1]
+        self.assertIn("context: fork", front("research"))
+        self.assertIn("$ARGUMENTS", (PLUGIN / "skills" / "research" / "SKILL.md").read_text())
+        for name in ("worktree", "handoff", "toggle"):
+            with self.subTest(skill=name):
+                self.assertIn("disable-model-invocation: true", front(name))
+        # a skill Claude cannot invoke must not be a step other skills tell Claude to run
+        for path in (PLUGIN / "skills").glob("*/SKILL.md"):
+            if path.parent.name in ("worktree", "handoff", "toggle"):
+                continue
+            body = path.read_text(encoding="utf-8")
+            for name in ("worktree", "handoff"):
+                with self.subTest(skill=path.parent.name, refers=name):
+                    self.assertNotRegex(body, rf"use (the )?`?{name}`? skill|`{name}` if")

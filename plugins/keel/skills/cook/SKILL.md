@@ -9,7 +9,7 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 
 ## Before starting
 1. Find the plan: `keel plan list`. Pick the approved / in-progress one (ask if several). If none exists and the change is non-trivial, stop and run the plan skill.
-2. Make sure you are not on a protected branch (main/master/develop/production/release/*). If you are, create a feature branch or use the worktree skill.
+2. Make sure you are not on a protected branch (main/master/develop/production/release/*). If you are, create a feature branch (or a `git worktree` when the checkout is busy).
 3. Run the existing test suite once to know the baseline. Record pre-existing failures in the plan Log — they are not yours to hide.
 4. `keel plan status <dir> in-progress`.
 5. Long or unattended plan: give the user the line from `keel plan goal <dir>` to paste. `/goal` re-checks the plan's Done items each time you try to stop and sends you back until they hold or the turn cap is hit. Its evaluator reads only the conversation, so show each verification output; you cannot start `/goal` yourself.

@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Finds the root cause of a bug before any fix — reproduces it, narrows it down, proves the cause with a failing test. Use when the user pastes a traceback, stack trace or error message, or reports a crash, wrong output, flaky or failing test ("lỗi", "bị lỗi", "báo lỗi", "bug", "không chạy", "debug").
+description: Finds and proves a bug's root cause with a failing test before any fix. Use when the user pastes a traceback, stack trace or error message, or reports a crash, wrong output, flaky or failing test ("lỗi", "bị lỗi", "báo lỗi", "bug", "không chạy", "debug").
 ---
 
 # Debug — find the cause before touching the fix

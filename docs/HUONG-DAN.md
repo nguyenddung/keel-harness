@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.0.5 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.1.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -568,11 +568,15 @@ Khi **nhận** review từ người khác: Claude kiểm từng comment với co
 
 ### 4.12. `/keel:worktree`: làm trên nhánh riêng
 
+Từ 1.1.0 skill này chỉ chạy khi bạn gõ `/keel:worktree` (Claude không tự gọi), để mô tả của nó không chiếm context mỗi phiên. Khi đang đứng trên checkout bận, `/keel:go` tự tạo worktree bằng `git worktree add`.
+
 Tạo worktree bên cạnh repo, ví dụ `git worktree add ../my-service-wt-http-retry -b feat/http-retry origin/develop`. Sau đó setup giống CI (`uv sync`), hỏi bạn trước khi copy `.env`, và chạy test lấy baseline.
 
 Dùng khi checkout chính đang dở việc khác, khi đang đứng trên nhánh bảo vệ, hoặc khi muốn **chạy nhiều phiên Claude song song**, mỗi phiên một worktree.
 
 ### 4.13. `/keel:handoff`: bàn giao giữa các phiên
+
+Từ 1.1.0 skill này chỉ chạy khi bạn gõ `/keel:handoff`.
 
 Ghi `.keel/handoff/<YYMMDD-HHMM>-<slug>.md`, gồm: goal, plan, nhánh@SHA, đã xong gì, đang dở gì (chính xác), evidence, các bước tiếp theo, quyết định đã chốt, ngõ cụt (đừng thử lại), câu hỏi mở, file và lệnh quan trọng.
 

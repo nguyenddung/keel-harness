@@ -1,5 +1,6 @@
 ---
 name: worktree
+disable-model-invocation: true
 description: Start work on a new branch in a separate git worktree (clean checkout, parallel tasks). Use on a protected or busy checkout, or for "worktree", "làm song song", "nhánh riêng".
 ---
 

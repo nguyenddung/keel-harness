@@ -36,7 +36,7 @@ Decide in your head; state the choice in one line ("→ fix nhanh: 1 file, đã 
 | feature/refactor, clear | `plan` → (approval) → `cook` → `test` → `review` → `ship` |
 | big or vague | `grill` → (`brainstorm` if the approach is open) → `plan` → … |
 
-On a protected branch, before any change: create a branch (`feat/<slug>`, `fix/<slug>`, or `spike/<slug>` for exploration) — use `worktree` if the checkout is busy.
+On a protected branch, before any change: create a branch (`feat/<slug>`, `fix/<slug>`, or `spike/<slug>` for exploration) — if the checkout is busy, `git worktree add ../<repo>-wt-<slug> -b <branch>` (the user can run `/keel:worktree` for the full setup).
 
 ## 4. Drive it end to end
 - Run each step's skill; do not stop between steps unless a checkpoint below is reached.

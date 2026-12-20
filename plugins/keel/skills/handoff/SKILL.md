@@ -1,5 +1,6 @@
 ---
 name: handoff
+disable-model-invocation: true
 description: Write a handoff note a fresh session can resume from. Use at day end, when another person or session takes over, before a /clear that drops a wrong approach, or for "handoff", "bàn giao", "tóm tắt để làm tiếp".
 ---
 
