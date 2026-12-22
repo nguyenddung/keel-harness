@@ -14,3 +14,6 @@ One line each: what the next session should know about this repo that the code d
 - `tools/health.py` (run by the daily maintenance workflow) records one row per day in docs/health/YYYY-MM.md from the latest npm Claude Code; same-day reruns replace the row, so a manual rerun never adds a second commit for the day.
 - `claude plugin details` ignores `disable-model-invocation` and `context: fork`: its Always-on figure counts every skill. For the real always-on cost subtract manual-only skills (worktree, toggle). Before making a skill manual-only, check evals/*/graders/fires.md: handoff-day-end expects handoff to fire on its own.
 - `research` runs with `context: fork` (no chat history in the fork): it must get its question from `$ARGUMENTS`; do not make skills that ask the user or read the conversation (retro, grill) forked.
+- `keel run` tests use a fake `claude` (a scripted stand-in on PATH); that proves the loop, not the CLI contract. After changing flags or result handling in `run_plan.py`, also run a tiny real plan in a throwaway repo with `--max-usd 2 --model sonnet`.
+- Commands in test plans must be harmless if they run: a bug in the runner's refusal would execute them.
+- Merge a PR only after its last commit is pushed: the 1.1.0 release notes were pushed after PR 10 was merged and stayed off main until 1.2.0.

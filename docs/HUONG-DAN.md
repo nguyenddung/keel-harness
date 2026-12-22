@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.1.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.2.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -454,7 +454,37 @@ Plan được viết cho một kỹ sư không có ngữ cảnh, nên subagent h
 /keel:cook 261130-http-retry, làm từ T3
 ```
 
-**Plan dài hoặc bạn định rời máy: dùng `/goal`.** `keel plan goal <thư-mục>` in ra một dòng `/goal …` ghép từ mục "Done when" của plan. Mỗi tiêu chí đi kèm lệnh `verified by:` của nó, cộng thêm trần số lượt (`--turns`, mặc định 30). Bạn dán dòng đó vào phiên. Từ đó, mỗi lần Claude định dừng, một model nhỏ kiểm tra điều kiện; chưa đạt thì đẩy Claude làm tiếp, cho tới khi đạt hoặc chạm trần lượt. Evaluator của `/goal` chỉ đọc hội thoại, không chạy lệnh, nên điều kiện yêu cầu Claude dán output của từng lệnh kiểm chứng. Tiêu chí nào thiếu `verified by:` thì `keel plan goal` cảnh báo. Claude không tự bật `/goal` được, bạn phải tự dán dòng đó.
+**Plan dài hoặc bạn định rời máy: dùng `keel run`.** Gõ trong terminal, trên nhánh feature, cây làm việc sạch:
+
+```bash
+keel run 261130-http-retry --dry-run     # xem task, lệnh kiểm, và plan còn thiếu gì; không gọi Claude
+keel run 261130-http-retry --max-usd 5   # chạy thật
+keel run 261130-http-retry --status      # tiến độ, số phiên, chi phí
+```
+
+Keel đứng ngoài làm trọng tài, Claude chỉ làm bài:
+
+1. Mỗi task là một phiên `claude -p` mới, đọc plan từ đầu nên không mang theo context cũ.
+2. Phiên xong, Keel tự chạy lệnh `Verify:` của task. Qua thì tick và commit; chưa qua thì mở phiên mới kèm output lỗi, tối đa `--attempts` lần (mặc định 3). Lệnh chạy được 0 test tính là chưa qua.
+3. Hết task, Keel chạy lại mọi lệnh kiểm, mọi lệnh của tiêu chí Done và `test_command`. Sau đó một phiên evaluator chỉ có Read, Grep, Glob chấm toàn bộ diff. Tiêu chí không đạt hoặc lỗi `blocker`/`major` được giao cho một phiên sửa, rồi kiểm lại từ đầu.
+4. Đạt hết thì Keel tick mục Done và ghi evidence cho commit cuối. Bạn xem lại rồi `/keel:ship`.
+
+| Mã thoát | Nghĩa | Làm gì tiếp |
+|---|---|---|
+| 0 | mọi task và tiêu chí Done đều đạt | xem diff, ship |
+| 1 | chưa chạy: plan chưa duyệt, thiếu `Verify:`, cây có thay đổi chưa commit, đang ở nhánh bảo vệ… | sửa theo thông báo |
+| 2 | cần bạn: task vẫn đỏ sau số lần thử, Claude báo `BLOCKED`, hoặc còn tiêu chí chỉ người xem được | xử lý rồi chạy lại đúng lệnh cũ |
+| 3 | hết tiền | tăng `--max-usd` rồi chạy lại |
+| 4 | phiên Claude không chạy được (hết hạn mức, mất mạng) | chờ rồi chạy lại |
+
+Cần biết trước khi dùng:
+- **Lệnh trong plan chạy bằng quyền của bạn.** Đọc các lệnh `Verify:` và `verified by:` trước khi duyệt. Guard chỉ từ chối những lệnh phá hoại rõ ràng.
+- **Trần tiền là ước tính** của Claude Code, tính gộp mọi lần chạy của plan, và có thể vượt một chút ở response cuối. Dùng gói thuê bao thì con số đó không phải hoá đơn.
+- Phiên làm việc chạy `--permission-mode auto`; thao tác nào cần hỏi sẽ bị từ chối. Chọn chặt hơn bằng `--permission-mode acceptEdits` hoặc `dontAsk` kèm allow rule trong settings. Không có lựa chọn bypass.
+- `--model` chọn model làm bài, `--judge-model` chọn model chấm, `--no-review` bỏ bước chấm khi plan nhỏ và lệnh kiểm đã đủ chặt.
+- Event log nằm ở `~/.local/state/keel/runs/`, ngoài repo. Log có lý do dừng và lệnh kiểm, không có nội dung prompt.
+
+**Muốn giữ trong phiên đang mở thì dùng `/goal`.** `keel plan goal <thư-mục>` in ra một dòng `/goal …` ghép từ mục "Done when" của plan. Mỗi tiêu chí đi kèm lệnh `verified by:` của nó, cộng thêm trần số lượt (`--turns`, mặc định 30). Bạn dán dòng đó vào phiên. Từ đó, mỗi lần Claude định dừng, một model nhỏ kiểm tra điều kiện; chưa đạt thì đẩy Claude làm tiếp, cho tới khi đạt hoặc chạm trần lượt. Evaluator của `/goal` chỉ đọc hội thoại, không chạy lệnh, nên điều kiện yêu cầu Claude dán output của từng lệnh kiểm chứng. Tiêu chí nào thiếu `verified by:` thì `keel plan goal` cảnh báo. Claude không tự bật `/goal` được, bạn phải tự dán dòng đó.
 
 ```bash
 keel plan goal 261130-http-retry --turns 20
@@ -980,6 +1010,8 @@ Lệnh `keel` được cài vào `~/.local/bin/keel` khi chạy `keel init`, `/k
 | `keel plan list` | liệt kê plan và trạng thái |
 | `keel plan status <thư-mục> <trạng-thái>` | `draft` · `approved` · `in-progress` · `done` · `abandoned` |
 | `keel plan goal <thư-mục> [--turns N]` | in một dòng `/goal` từ các tiêu chí Done của plan, để dán vào phiên (mục 4.4) |
+| `keel plan check <thư-mục> [--json]` | chạy lệnh kiểm của từng tiêu chí Done; exit 1 nếu có cái đỏ |
+| `keel run <thư-mục> [--dry-run\|--status] [--max-usd N] [--attempts N] [--minutes N] [--model M] [--judge-model M] [--permission-mode auto\|acceptEdits\|dontAsk] [--no-review]` | làm hết plan đã duyệt không cần người trông; chạy lại để tiếp tục (mục 4.4) |
 | `keel evidence record [--plan <dir>] -- <lệnh test>` | chạy test, in output, ghi evidence; exit code = exit code của test |
 | `keel evidence record` | dùng `test_command` trong config |
 | `keel evidence status` | `OK: …` (exit 0) hoặc `MISSING: …` (exit 1) |
@@ -1238,11 +1270,12 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/bench.py                  keel bench
     scripts/affected.py               keel affected (đồ thị import Python)
     scripts/mutate.py                 keel mutate
+    scripts/run_plan.py               keel run / keel plan check
     scripts/cli_launch.py             keel (Keel CLI): banner, profile, settings phiên
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                192 test
+    tests/test_keel.py                227 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
