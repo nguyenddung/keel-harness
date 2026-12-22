@@ -97,7 +97,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 
 <header class="hero">
   <img src="../assets/keel-logo.svg" alt="Logo Keel: tàu cướp biển lao thẳng tới, sống tàu là lưỡi kiếm đỏ, Kraken một mắt phía sau" width="96" height="96" style="display:block;margin-bottom:12px">
-  <div class="eyebrow">Keel 1.1.0 · harness SDLC cho Claude Code</div>
+  <div class="eyebrow">Keel 1.2.0 · harness SDLC cho Claude Code</div>
   <h1>Kiến trúc Keel</h1>
   <p class="lede">Toàn bộ cấu trúc của harness: các lớp, luồng xử lý một lệnh, evidence và cổng ship, vòng lặp test nhanh, cấu hình, dữ liệu trên đĩa, hiệu năng, khả năng dùng với model khác, danh mục skill và những gì cần bật.</p>
   <div class="stats">
@@ -106,7 +106,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
     <div class="stat"><b>7 + 1</b><span>sự kiện hook + git pre-push</span></div>
     <div class="stat"><b>~6 ms</b><span>chi phí Keel cho đa số lệnh Bash</span></div>
     <div class="stat"><b>~2.4k</b><span>token luôn nạp mỗi phiên</span></div>
-    <div class="stat"><b>192</b><span>test · chỉ thư viện chuẩn Python</span></div>
+    <div class="stat"><b>227</b><span>test · chỉ thư viện chuẩn Python</span></div>
   </div>
   <nav class="toc" aria-label="Mục lục">
     <ol>
@@ -203,6 +203,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
    │  ├─ prepush.py      git pre-push hook
    │  ├─ affected.py     đồ thị import → test bị ảnh hưởng
    │  ├─ mutate.py       mutation test dòng vừa sửa
+   │  ├─ run_plan.py     keel run / keel plan check
    │  ├─ init_repo.py    keel init / keel state
    │  └─ bench.py        keel bench
    ├─ templates/plan.md
@@ -211,7 +212,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <h2 id="keelcli"><span class="n">2b</span>Giao diện Keel CLI</h2>
 <p class="sub">Gõ <code>keel</code> thay cho <code>claude</code>: vẫn là Claude Code đầy đủ, nhưng khoác giao diện Keel. Chỉ áp dụng cho phiên đó, qua <code>claude --settings &lt;file tạm&gt;</code>.</p>
 <pre><code>$ keel                       # hoặc keel -P sonnet · keel -P deepseek · keel -c
-⚓ KEEL 1.1.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 1.2.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go &lt;việc&gt;  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 
 &gt; /keel:go thêm retry cho client HTTP
@@ -318,6 +319,41 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <figcaption>Hình 3. Skill là hướng dẫn, không phải luật: Claude được bỏ một bước vô ích nếu nói lý do trong một dòng. Hai thứ không bao giờ bỏ: kiểm chứng trước khi nói xong, và các điểm dừng của bạn.</figcaption>
 </figure>
 <p>Plan nằm ở <code>.keel/plans/&lt;YYMMDD-slug&gt;/plan.md</code> (Goal, Done when, Tasks viết test trước, Risks, Log), cạnh <code>brief.md</code> từ grill và <code>decision.md</code> từ brainstorm. Task độc lập trong plan được giao song song cho nhiều subagent <code>implementer</code>.</p>
+
+<h3 id="run">Không người trông: <code>keel run &lt;plan&gt;</code></h3>
+<p>Trong <code>cook</code>, Claude vừa làm vừa tự tick. <code>keel run</code> chuyển ba việc cho một chương trình ngoài model: chạy lệnh kiểm, giữ trạng thái, gọi người chấm.</p>
+<figure>
+<svg viewBox="0 0 960 200" role="img" aria-labelledby="f3bt">
+  <title id="f3bt">Vòng chạy của keel run: generator, lệnh kiểm, commit, evaluator</title>
+  <defs><marker id="ah3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect x="20" y="30" width="200" height="110" rx="10" class="box-a"/>
+  <text x="120" y="56" text-anchor="middle" class="t-md t-b">generator</text>
+  <text x="34" y="82" class="t-sm">một phiên mới mỗi task</text>
+  <text x="34" y="102" class="t-sm">auto mode, không push</text>
+  <text x="34" y="122" class="t-sm">không được sửa plan</text>
+  <path class="ln" d="M220,70 H260" marker-end="url(#ah3b)"/>
+  <rect x="260" y="30" width="210" height="110" rx="10" class="box-w"/>
+  <text x="365" y="56" text-anchor="middle" class="t-md t-b">Keel chạy Verify</text>
+  <text x="274" y="82" class="t-sm">qua → tick, commit</text>
+  <text x="274" y="102" class="t-sm">đỏ → phiên mới + output lỗi</text>
+  <text x="274" y="122" class="t-sm">hết số lần → dừng, báo bạn</text>
+  <path class="ln" d="M365,140 C365,185 120,185 120,142" marker-end="url(#ah3b)"/>
+  <text x="242" y="192" text-anchor="middle" class="t-sm">đỏ, hoặc còn task</text>
+  <path class="ln" d="M470,70 H510" marker-end="url(#ah3b)"/>
+  <rect x="510" y="30" width="210" height="110" rx="10" class="box-b"/>
+  <text x="615" y="56" text-anchor="middle" class="t-md t-b">evaluator</text>
+  <text x="524" y="82" class="t-sm">phiên khác, chỉ quyền đọc</text>
+  <text x="524" y="102" class="t-sm">chấm cả diff theo mục Done</text>
+  <text x="524" y="122" class="t-sm">lỗi nặng → phiên sửa</text>
+  <path class="ln" d="M720,70 H760" marker-end="url(#ah3b)"/>
+  <rect x="760" y="30" width="180" height="110" rx="10" class="box-ok"/>
+  <text x="850" y="56" text-anchor="middle" class="t-md t-b">xong</text>
+  <text x="774" y="82" class="t-sm">tick mục Done</text>
+  <text x="774" y="102" class="t-sm">evidence cho HEAD</text>
+  <text x="774" y="122" class="t-sm">bạn xem → /keel:ship</text>
+</svg>
+<figcaption>Hình 3b. Trạng thái nằm ở plan.md, git và một event log chỉ ghi thêm ngoài repo, nên dừng lúc nào cũng chạy tiếp được bằng đúng lệnh cũ. Trần tiền tính gộp mọi lần chạy của plan.</figcaption>
+</figure>
 
 <!-- 5 -->
 <h2 id="evidence"><span class="n">5</span>Evidence và cổng ship</h2>
@@ -432,6 +468,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <tr><td><code>.git/hooks/pre-push</code> (+ <code>pre-push.keel-prev</code>)</td><td>git hook của Keel (và hook cũ nếu dùng <code>--chain</code>)</td><td>không thuộc repo</td></tr>
 <tr><td><code>~/.config/keel/config.json</code></td><td>cấu hình chung mọi repo</td><td>—</td></tr>
 <tr><td><code>~/.local/state/keel/audit/YYYY-MM-DD.jsonl</code></td><td>audit: tool, skill, subagent, quyết định gate. Không ghi nội dung prompt, không ghi tham số lệnh.</td><td>—</td></tr>
+<tr><td><code>~/.local/state/keel/runs/&lt;repo&gt;-&lt;plan&gt;/</code></td><td>event log của <code>keel run</code> và diff đưa cho evaluator</td><td>—</td></tr>
 <tr><td><code>~/.local/bin/keel</code></td><td>lệnh ngắn, trỏ tới bản plugin đang cài</td><td>—</td></tr>
 </table></div>
 
@@ -543,7 +580,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
   <li>Có mutant tương đương (đổi code mà không đổi hành vi). Mutant loại đó sống sót là bình thường.</li>
 </ul>
 
-<footer>Keel 1.1.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
+<footer>Keel 1.2.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
 </div>
 <script>
 (function () {

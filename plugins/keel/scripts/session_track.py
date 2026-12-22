@@ -122,11 +122,11 @@ def _read(session: str) -> list[dict]:
     return out
 
 
-def weakened(root: Path, files: list[str]) -> list[str]:
-    """Signs that the uncommitted edits to these files weaken tests."""
+def weakened(root: Path, files: list[str], base: str = "HEAD") -> list[str]:
+    """Signs that the edits to these files since `base` (default: uncommitted) weaken tests."""
     if not files:
         return []
-    diff = kl.git(["diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--", *files], root) or ""
+    diff = kl.git(["diff", "-U0", "--no-color", "--no-ext-diff", base, "--", *files], root) or ""
     notes, removed, added, current = [], {}, set(), None
     for raw in diff.splitlines():
         if raw.startswith("+++ "):

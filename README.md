@@ -97,6 +97,24 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 1.2.0 (`keel run`: chạy plan dài không cần người trông):**
+- **`keel run <plan>`:** làm hết một plan đã duyệt theo kiến trúc harness mới của Anthropic. Mỗi task là một phiên Claude mới với context sạch. Task chỉ được tick khi lệnh `Verify:` của nó qua, và lệnh đó do Keel chạy, không phải do Claude báo. Xong task nào commit task đó.
+- **Evaluator riêng:** cuối plan, Keel chạy lại mọi lệnh kiểm và cả suite, rồi một phiên khác chỉ có quyền đọc chấm toàn bộ diff với thái độ nghi ngờ. Lỗi `blocker`/`major` được đưa sang một phiên sửa rồi chấm lại. Tiêu chí nào không ai kiểm được thì để trống và báo bạn.
+- **Dừng và chạy tiếp:** có trần tiền cho cả plan (`--max-usd`, mặc định 10, theo ước tính của Claude Code), trần số lần thử và số phút. Kẹt, hết tiền, lỗi API hay Ctrl-C đều chạy tiếp được bằng đúng lệnh cũ.
+- **Không tự nới quyền:** phiên làm việc dùng `auto` mode, không bao giờ `bypassPermissions`, không push. Claude sửa plan hay config thì Keel khôi phục; commit chứa secret bị từ chối.
+- **`keel plan check <plan>`:** chạy ngay lệnh kiểm của từng tiêu chí Done.
+- Không thêm hook, không thêm token luôn nạp cho phiên thường. Nghiên cứu và nguồn: `.keel/research/261222-anthropic-harness-architecture.md`.
+
+**Mới ở 1.1.0 (gọn hơn cho Claude Code 2.1.353, cài CCS cùng Keel, logo mới):**
+- **Logo và banner mới:** tàu cướp biển lao thẳng tới, sống tàu là lưỡi kiếm đỏ, Kraken một mắt phía sau. Icon plugin dùng bản rút gọn để rõ ở cỡ nhỏ.
+- **`research` chạy `context: fork`:** tài liệu tra cứu nằm trong một agent riêng, context chính chỉ nhận câu trả lời, nguồn và đường dẫn note.
+- **Ít token hơn mỗi phiên:** `worktree` chỉ chạy khi gõ `/keel:worktree` (`/keel:go` tự tạo `git worktree` khi cần); mô tả của `verify`, `tdd`, `debug`, `fix` gọn hơn, giữ nguyên các cụm từ kích hoạt. Token luôn nạp thực tế giảm khoảng 10%.
+- **Hook `Interrupt`:** audit log ghi lại những lượt bạn phải dừng Claude (chỉ ghi ai dừng, không ghi nội dung); `/keel:retro` dùng tín hiệu này để tìm chỗ tốn công nhất.
+- **Cài proxy CCS cùng Keel:** `keel install-cli --with-ccs`, `keel ccs install`, `keel ccs update` (npm `@kaitranntt/ccs`, cần Node.js 18+); menu `keel ccs` tự hỏi cài khi máy chưa có.
+- **keel-panel 1.1.1:** có icon, lỗi của panel không còn chặn prompt hay lệnh, test theo API mod mới; `claude plugin validate --strict` xanh lại sau 10 ngày đỏ.
+- **Không ghi công Claude Code** trong commit và PR của repo này (`.claude/settings.json`).
+- **Đo chất lượng:** 19 case eval chạy mô phỏng, chấm mù 2 lần mỗi bản: 1.0.5 và 1.1.0 cùng đạt 38/38, gọi đúng skill 24/24, điểm hữu ích 4,47/5 như nhau. 192 test.
+
 **Mới ở 1.0.4 (eval cho tdd, verify, ship):**
 - **3 case eval mới** (11 case tất cả): "thêm hàm slugify…", "xác nhận giúp là nó chạy đúng chưa", "đẩy nhánh này lên rồi tạo merge request". Chạy cả bộ có Keel và không có Keel: lần đầu tiên eval cho thấy Keel tạo khác biệt thật. Ở case `tdd`, có Keel thì đạt, không có Keel thì không.
 - **`tdd` và `fix` khi không chạy được test** (không có shell, hoặc bạn tự áp code): Claude vẫn giữ đúng thứ tự, đưa test trước, nói rõ test phải fail thế nào, rồi mới đến code và lệnh chạy. Eval cho thấy trước đây Claude đưa code trước.
@@ -241,6 +259,7 @@ Lệnh Keel trong danh sách cũng có mô tả tiếng Việt ngắn. Cần Cla
 | Chọn cách làm | `/keel:brainstorm` | `decision.md`: 2–4 phương án, chọn một, lý do |
 | Lên kế hoạch | `/keel:plan` | `.keel/plans/<ngày>-<slug>/plan.md`: các task nhỏ, viết test trước |
 | Triển khai | `/keel:cook` | làm từng task theo TDD, tick task, ghi Log; có thể giao cho subagent `implementer` |
+| Triển khai không người trông | `keel run <plan>` (gõ trong terminal) | mỗi task một phiên mới, kiểm bằng lệnh, evaluator chấm cuối, commit từng task |
 | Kiểm thử | `/keel:test` | chạy test suite và ghi evidence cho commit HEAD |
 | Review | `/keel:review` | 2 subagent song song: `spec-reviewer` + `standards-reviewer` |
 | Ship | `/keel:ship` | push, mở MR (GitLab) hoặc PR (GitHub), mô tả kèm evidence |
@@ -335,6 +354,8 @@ keel init                            # thiết lập Keel cho repo hiện tại
 keel status                          # trạng thái các công tắc
 keel doctor                          # kiểm tra cài đặt, lỗi hook 24h qua
 keel plan list                       # các plan và trạng thái
+keel plan check <plan>               # chạy lệnh kiểm của từng tiêu chí Done
+keel run <plan> --dry-run            # xem trước; bỏ --dry-run để chạy plan không cần người trông
 keel evidence record -- uv run pytest -q   # chạy test và ghi evidence cho HEAD
 keel evidence status                 # evidence có còn khớp HEAD không
 keel affected --run                  # chỉ chạy test bị ảnh hưởng
@@ -383,6 +404,7 @@ plugins/keel/
   scripts/bench.py           keel bench
   scripts/affected.py        keel affected (đồ thị import)
   scripts/mutate.py          keel mutate
+  scripts/run_plan.py        keel run / keel plan check
   scripts/cli_launch.py      keel (Keel CLI)
   scripts/statusline.py      thanh trạng thái
   output-styles/keel.md      output style

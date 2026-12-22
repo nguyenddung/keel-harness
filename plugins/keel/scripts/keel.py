@@ -4,6 +4,10 @@
   keel.py plan new <slug> [--title T]   create .keel/plans/<YYMMDD>-<slug>/plan.md
   keel.py plan list                     list plans and their status
   keel.py plan status <dir> <status>    set a plan's status (draft|approved|in-progress|done|abandoned)
+  keel.py plan check <dir>              run the command of every Done item now
+  keel.py run <dir> [--dry-run|--status] carry out an approved plan unattended: a fresh Claude
+                                        session per task, checks run outside the model, a
+                                        read-only evaluator, a budget; run again to resume
   keel.py evidence record -- <cmd...>   run the test command, record the result for HEAD
   keel.py evidence status               does recorded evidence cover HEAD?
   keel.py audit [--days N]              summarise the local audit log
@@ -125,6 +129,17 @@ def plan_goal(args) -> int:
           + ". Run each command in this session and show its output in the conversation, then tick the items "
           f"in plan.md; stop after {args.turns} turns.")
     return 0
+
+
+def plan_check(args) -> int:
+    import run_plan
+    return run_plan.check(_root(), args.plan, args.json, args.minutes, count_tests)
+
+
+def run_cmd(args) -> int:
+    import run_plan
+    return run_plan.main(_root(), args, count_tests,
+                         lambda plan: evidence_record(argparse.Namespace(cmd=[], plan=plan)))
 
 
 def plan_status(args) -> int:
@@ -680,6 +695,26 @@ def main(argv=None) -> int:
     a = pp.add_parser("status"); a.add_argument("plan"); a.add_argument("status"); a.set_defaults(fn=plan_status)
     a = pp.add_parser("goal", help="print a /goal line built from the plan's Done items")
     a.add_argument("plan"); a.add_argument("--turns", type=int, default=30); a.set_defaults(fn=plan_goal)
+
+    a = pp.add_parser("check", help="run the command of every Done item now")
+    a.add_argument("plan"); a.add_argument("--json", action="store_true")
+    a.add_argument("--minutes", type=float, default=30, help="cap per command (default 30)")
+    a.set_defaults(fn=plan_check)
+
+    a = sub.add_parser("run", help="carry out an approved plan unattended; run again to resume")
+    a.add_argument("plan")
+    a.add_argument("--dry-run", action="store_true", help="show the tasks and checks, start nothing")
+    a.add_argument("--status", action="store_true", help="progress, sessions and cost so far")
+    a.add_argument("--max-usd", type=float, default=10, help="cap for this plan, all runs together (default 10)")
+    a.add_argument("--attempts", type=int, default=3, choices=range(1, 11), metavar="N",
+                   help="sessions per task, and final-check rounds (default 3)")
+    a.add_argument("--minutes", type=float, default=45, help="cap per session and per check (default 45)")
+    a.add_argument("--model", help="model for the working sessions")
+    a.add_argument("--judge-model", help="model for the evaluator (default: --model)")
+    a.add_argument("--permission-mode", default="auto", choices=["auto", "acceptEdits", "dontAsk"])
+    a.add_argument("--no-review", action="store_true", help="skip the evaluator session")
+    a.add_argument("--claude", default="claude", help=argparse.SUPPRESS)
+    a.set_defaults(fn=run_cmd)
 
     ep = sub.add_parser("evidence").add_subparsers(dest="action", required=True)
     a = ep.add_parser("record"); a.add_argument("--plan"); a.add_argument("cmd", nargs=argparse.REMAINDER)

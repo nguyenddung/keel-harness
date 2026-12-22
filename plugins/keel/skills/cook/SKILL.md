@@ -12,7 +12,9 @@ The keel CLI: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/keel.py"` (fallback: `../.
 2. Make sure you are not on a protected branch (main/master/develop/production/release/*). If you are, create a feature branch (or a `git worktree` when the checkout is busy).
 3. Run the existing test suite once to know the baseline. Record pre-existing failures in the plan Log — they are not yours to hide.
 4. `keel plan status <dir> in-progress`.
-5. Long or unattended plan: give the user the line from `keel plan goal <dir>` to paste. `/goal` re-checks the plan's Done items each time you try to stop and sends you back until they hold or the turn cap is hit. Its evaluator reads only the conversation, so show each verification output; you cannot start `/goal` yourself.
+5. Long plan, or the user will step away: offer one of these; both spend money unattended, so start neither without a yes.
+   - `keel run <dir>`: a fresh session per task, each task's `Verify:` command run outside the model, a commit per task, then a read-only evaluator over the whole diff. Capped by `--max-usd` (default 10), resumes when run again. Show `keel run <dir> --dry-run` first; it also lists what the plan lacks.
+   - `keel plan goal <dir>` prints a `/goal` line for the user to paste (you cannot start `/goal` yourself): this same session keeps going until the Done items hold. Its evaluator reads only the conversation, so show each verification output.
 
 ## For each task (in order)
 1. **Red:** write the test the task names. Run it. It must fail, and for the expected reason. (Follow the tdd skill.)
