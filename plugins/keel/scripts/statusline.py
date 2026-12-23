@@ -95,60 +95,94 @@ def render(payload: dict, cli: dict | None = None) -> str:
     return sep.join(parts)
 
 
+# Glyphs per mode. "plain" keeps the original look; "nerd" (statusline.powerline) needs a
+# Nerd Font in the terminal and avoids ⎇ (missing from most mono fonts) and ⚓ (emoji width).
+GLYPHS = {
+    "plain": {"brand": "⚓ KEEL", "branch": "⎇", "ok": "✓", "bad": "✗", "gate": "◆", "explore": "◇",
+              "plan": "plan", "model": "", "ctx": "ctx", "cost": "$", "effort": "effort"},
+    "nerd": {"brand": "\uf13d KEEL", "branch": "\ue0a0", "ok": "\uf00c", "bad": "\uf00d", "gate": "\uf132",
+             "explore": "\uf0eb", "plan": "\uf0ae", "model": "\uf2db", "ctx": "\uf1c0", "cost": "$",
+             "effort": "\uf0e7"},
+}
+PL_ARROW, PL_THIN = "\ue0b0", "\ue0b1"
+
+
+def _label(icon: str, text: str) -> str:
+    return f"{icon} {text}" if icon and text else icon or text
+
+
 def render_blocks(payload: dict, cli: dict, conf: dict) -> str:
     """Coloured blocks, one per item; the block's colour carries its state."""
     import themes
     theme, depth = cli.get("theme") or themes.DEFAULT, themes.color_depth(cli)
-
-    def seg(key, text, bold=False):
-        return themes.seg(theme, key, text, depth, bold)
+    powerline = bool(conf.get("powerline"))
+    g = GLYPHS["nerd" if powerline else "plain"]
     cwd = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
     root = kl.repo_root(cwd)
     cfg = kl.load_config(root)
-    blocks: list[str] = []
+    blocks: list[tuple] = []          # (theme key, text, bold)
     for item in conf.get("items") or DEFAULT_ITEMS:
         if item == "brand":
             on = cfg.get("enabled", True)
-            blocks.append(seg("brand" if on else "bad", conf.get("brand", "⚓ KEEL") + ("" if on else " tắt"), True))
+            blocks.append(("brand" if on else "bad", conf.get("brand", g["brand"]) + ("" if on else " tắt"), True))
         elif item == "repo" and root:
-            blocks.append(seg("repo", f"{root.name} ⎇ {kl.current_branch(root) or 'detached'}"))
+            blocks.append(("repo", f"{root.name} {g['branch']} {kl.current_branch(root) or 'detached'}", False))
         elif item == "evidence" and root:
             ev = kl.latest_evidence(root)
             head = kl.head_sha_fast(root)
             if ev and head and ev.get("head") == head and ev.get("exit_code") == 0 and not ev.get("dirty"):
-                blocks.append(seg("ok", f"✓ test {head[:7]}"))
+                blocks.append(("ok", f"{g['ok']} test {head[:7]}", False))
             elif ev and ev.get("exit_code") not in (0, None) and ev.get("head") == head:
-                blocks.append(seg("bad", "✗ test fail"))
+                blocks.append(("bad", f"{g['bad']} test fail", False))
             else:
-                blocks.append(seg("bad", "✗ chưa test"))
+                blocks.append(("bad", f"{g['bad']} chưa test", False))
         elif item == "gate" and root:
             mode, src = kl.gate_mode_for(cfg, kl.current_branch(root))
             if mode == "off" and src.startswith("branch_modes"):
-                blocks.append(seg("ctx", "◇ khám phá"))
+                blocks.append(("ctx", f"{g['explore']} khám phá", False))
             else:
-                blocks.append(seg({"warn": "gate", "block": "brand"}.get(mode, "ctx"), f"◆ {mode}"))
+                blocks.append(({"warn": "gate", "block": "brand"}.get(mode, "ctx"), f"{g['gate']} {mode}", False))
         elif item == "plan" and root:
             prog = kl.plan_progress(root)
             if prog and prog[2]:
-                blocks.append(seg("plan", f"plan {themes.bar(prog[1], prog[2])} {prog[1]}/{prog[2]}"))
+                blocks.append(("plan", f"{g['plan']} {themes.bar(prog[1], prog[2])} {prog[1]}/{prog[2]}", False))
         elif item == "model":
             name = (payload.get("model") or {}).get("display_name")
             if name:
-                blocks.append(seg("model", name))
+                blocks.append(("model", _label(g["model"], name), False))
         elif item == "context":
             pct = (payload.get("context_window") or {}).get("used_percentage")
             if isinstance(pct, (int, float)):
                 key = "ctx" if pct < 80 else "gate" if pct < 90 else "bad"
-                blocks.append(seg(key, f"ctx {themes.bar(round(pct), 100, 6)} {pct:.0f}%"))
+                blocks.append((key, f"{g['ctx']} {themes.bar(round(pct), 100, 6)} {pct:.0f}%", False))
         elif item == "cost":
             usd = (payload.get("cost") or {}).get("total_cost_usd")
             if isinstance(usd, (int, float)) and usd > 0:
-                blocks.append(seg("ctx", f"${usd:.2f}"))
+                blocks.append(("ctx", f"{g['cost']}{usd:.2f}", False))
         elif item == "effort":
             lvl = (payload.get("effort") or {}).get("level")
             if lvl:
-                blocks.append(seg("ctx", f"effort {lvl}"))
-    return "".join(blocks)
+                blocks.append(("ctx", f"{g['effort']} {lvl}", False))
+    if not powerline:
+        return "".join(themes.seg(theme, k, t, depth, b) for k, t, b in blocks)
+    return _powerline(themes, theme, depth, blocks)
+
+
+def _powerline(themes, theme: str, depth: str, blocks: list) -> str:
+    """Blocks joined by  arrows; two blocks on the same background get a thin  instead."""
+    pal, out = themes.get(theme), []
+    for i, (key, text, bold) in enumerate(blocks):
+        back, front = pal[key]
+        if i:
+            prev = pal[blocks[i - 1][0]][0]
+            if prev == back:
+                out.append(f"\033[{themes._sgr(back, depth, True)};{themes._sgr(front, depth, False)}m{PL_THIN}")
+            else:
+                out.append(f"\033[{themes._sgr(prev, depth, False)};{themes._sgr(back, depth, True)}m{PL_ARROW}")
+        out.append(themes.seg(theme, key, text, depth, bold))
+    if blocks:
+        out.append(themes.fg(pal[blocks[-1][0]][0], PL_ARROW, depth))
+    return "".join(out)
 
 
 def main() -> int:

@@ -2027,6 +2027,21 @@ class StatuslineBlocksTest(RepoTestCase):
         self.assertIn(" │ ", self.line(self.base))
         self.assertNotIn("48;", self.line(self.base, NO_COLOR="1"))
 
+    def test_powerline_uses_nerd_glyphs_and_arrows(self):
+        cfg = Path(self.tmp.name) / "cfg" / "keel"
+        cfg.mkdir(parents=True)
+        (cfg / "cli.json").write_text(json.dumps({"statusline": {"powerline": True}}))
+        out = self.line({**self.base, "context_window": {"used_percentage": 41.6}})
+        plain = self.strip(out)
+        self.assertNotIn("⎇", plain)                               # not in common mono fonts
+        self.assertNotIn("⚓", plain)                               # emoji-width, misaligns
+        self.assertIn(" feat/x", plain)
+        self.assertIn("", plain)                             # arrow between blocks
+        self.assertTrue(plain.endswith(""))                  # closing arrow on terminal bg
+        self.assertIn("38;2;11;79;108;48;2;28;110;140m", out)  # brand bg → repo bg
+        self.assertIn("", plain)                             # ctx and cost share a bg
+        self.assertIn("0.42", plain)
+
 
 class BannerTest(RepoTestCase):
     """1.0.0: the framed banner `keel` prints before Claude Code starts."""

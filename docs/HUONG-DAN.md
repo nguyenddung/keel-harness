@@ -1275,7 +1275,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                227 test
+    tests/test_keel.py                228 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 
