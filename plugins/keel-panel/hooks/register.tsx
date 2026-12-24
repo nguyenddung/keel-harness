@@ -43,6 +43,7 @@ const COMMANDS: Record<string, [string, string[]]> = {
   'keel:research': ['Tra cứu từ nguồn gốc, có trích dẫn', ['research', 'timhieu', 'tracuu']],
   'keel:handoff': ['Ghi chú bàn giao cho phiên sau', ['handoff', 'bangiao', 'tomtat']],
   'keel:retro': ['Rút kinh nghiệm sau một việc', ['retro', 'rutkinhnghiem', 'nhinlai']],
+  'keel:artifact': ['Tạo trang HTML đẹp, publish lên claude.ai', ['artifact', 'taotrang', 'lamtrang', 'dashboard', 'landing']],
   'keel:worktree': ['Làm trên nhánh riêng (worktree)', ['worktree', 'nhanhrieng', 'songsong', 'branch']],
   'keel:toggle': ['Bật / tắt các phần của Keel', ['toggle', 'battat', 'bat', 'tat']],
   'keel-panel': ['Bảng plan: gọn → đầy đủ → ẩn', ['panel', 'bangplan', 'an', 'hien']],

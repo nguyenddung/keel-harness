@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -2141,3 +2142,31 @@ class LeanSharpTest(RepoTestCase):
             for name in ("worktree",):
                 with self.subTest(skill=path.parent.name, refers=name):
                     self.assertNotRegex(body, rf"use (the )?`?{name}`? skill|`{name}` if")
+
+
+class ArtifactSkillTest(unittest.TestCase):
+    """1.3.0: the artifact skill reads the live guide first and ships only its own fallback text."""
+
+    ROOT = PLUGIN / "skills" / "artifact"
+
+    def test_linked_references_exist_and_none_is_orphaned(self):
+        text = (self.ROOT / "SKILL.md").read_text(encoding="utf-8")
+        linked = set(re.findall(r"\]\((references/[^)]+)\)", text))
+        shipped = {str(p.relative_to(self.ROOT)) for p in (self.ROOT / "references").rglob("*.md")}
+        self.assertTrue(linked)
+        self.assertEqual(linked, shipped)
+
+    def test_live_guide_comes_before_the_fallback(self):
+        text = (self.ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("describe_capabilities", text)
+        self.assertLess(text.index("`guide`"), text.index("references/"))
+
+    def test_starter_page_handles_every_theme_state_and_loads_nothing_external(self):
+        text = (self.ROOT / "references" / "du-phong.md").read_text(encoding="utf-8")
+        page = re.search(r"```html\n(.*?)```", text, re.S).group(1)
+        self.assertTrue(page.startswith("<!DOCTYPE html>"))
+        for needle in ("prefers-color-scheme: dark", ':not([data-theme="light"])', ':root[data-theme="dark"]',
+                       "width=device-width", "overflow-x: auto"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, page)
+        self.assertNotRegex(page, r"https?://")
