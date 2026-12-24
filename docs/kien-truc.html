@@ -97,16 +97,16 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 
 <header class="hero">
   <img src="../assets/keel-logo.svg" alt="Logo Keel: tàu cướp biển lao thẳng tới, sống tàu là lưỡi kiếm đỏ, Kraken một mắt phía sau" width="96" height="96" style="display:block;margin-bottom:12px">
-  <div class="eyebrow">Keel 1.2.0 · harness SDLC cho Claude Code</div>
+  <div class="eyebrow">Keel 1.3.0 · harness SDLC cho Claude Code</div>
   <h1>Kiến trúc Keel</h1>
   <p class="lede">Toàn bộ cấu trúc của harness: các lớp, luồng xử lý một lệnh, evidence và cổng ship, vòng lặp test nhanh, cấu hình, dữ liệu trên đĩa, hiệu năng, khả năng dùng với model khác, danh mục skill và những gì cần bật.</p>
   <div class="stats">
-    <div class="stat"><b>17</b><span>skill</span></div>
+    <div class="stat"><b>18</b><span>skill</span></div>
     <div class="stat"><b>4</b><span>subagent</span></div>
     <div class="stat"><b>7 + 1</b><span>sự kiện hook + git pre-push</span></div>
     <div class="stat"><b>~6 ms</b><span>chi phí Keel cho đa số lệnh Bash</span></div>
     <div class="stat"><b>~2.4k</b><span>token luôn nạp mỗi phiên</span></div>
-    <div class="stat"><b>228</b><span>test · chỉ thư viện chuẩn Python</span></div>
+    <div class="stat"><b>231</b><span>test · chỉ thư viện chuẩn Python</span></div>
   </div>
   <nav class="toc" aria-label="Mục lục">
     <ol>
@@ -140,7 +140,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 
   <rect x="30" y="56" width="900" height="80" rx="10" class="box-a"/>
   <text x="48" y="82" class="t-md t-b">① Lớp hướng dẫn: skill + agent (Markdown)</text>
-  <text x="48" y="104" class="t-sm">go · grill · brainstorm · plan · cook · tdd · test · verify · review · debug · fix · ship · worktree · handoff · retro · research · toggle</text>
+  <text x="48" y="104" class="t-sm">go · grill · brainstorm · plan · cook · tdd · test · verify · review · debug · fix · ship · worktree · handoff · retro · research · artifact · toggle</text>
   <text x="48" y="124" class="t-sm">agent: implementer · spec-reviewer · standards-reviewer · bug-prover  →  Claude đọc và làm theo; không tự cưỡng chế</text>
 
   <rect x="30" y="148" width="900" height="80" rx="10" class="box-w"/>
@@ -192,7 +192,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 ├─ docs/HUONG-DAN.md · kien-truc.html
 └─ plugins/keel/
    ├─ .claude-plugin/plugin.json        tên, version
-   ├─ skills/&lt;tên&gt;/SKILL.md            17 skill (Markdown + YAML)
+   ├─ skills/&lt;tên&gt;/SKILL.md            18 skill (Markdown + YAML)
    ├─ agents/*.md                       4 subagent
    ├─ hooks/hooks.json · keel_hook.py   đăng ký hook · entry point
    ├─ scripts/
@@ -212,7 +212,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <h2 id="keelcli"><span class="n">2b</span>Giao diện Keel CLI</h2>
 <p class="sub">Gõ <code>keel</code> thay cho <code>claude</code>: vẫn là Claude Code đầy đủ, nhưng khoác giao diện Keel. Chỉ áp dụng cho phiên đó, qua <code>claude --settings &lt;file tạm&gt;</code>.</p>
 <pre><code>$ keel                       # hoặc keel -P sonnet · keel -P deepseek · keel -c
-⚓ KEEL 1.2.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
+⚓ KEEL 1.3.0  ·  my-service  ·  ⎇ feat/http-retry  ·  gate warn  ·  evidence ✓
    Claude (theo cài đặt của bạn)  ·  /keel:go &lt;việc&gt;  ·  /keel:toggle  ·  keel cli init để tuỳ biến
 
 &gt; /keel:go thêm retry cho client HTTP
@@ -532,6 +532,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 <tr><td><code>handoff</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>ghi chú bàn giao để phiên khác làm tiếp từ đầu</td><td><code>.keel/handoff/*.md</code></td></tr>
 <tr><td><code>retro</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>rút kinh nghiệm từ audit log, đề xuất cải thiện môi trường</td><td>tối đa 7 đề xuất</td></tr>
 <tr><td><code>research</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>tra cứu từ nguồn gốc (code đúng phiên bản, docs chính thức)</td><td><code>.keel/research/*.md</code></td></tr>
+<tr><td><code>artifact</code></td><td><span class="pill p-info">gọi hoặc nói</span></td><td>tạo, sửa, publish trang HTML trên claude.ai; tự kiểm theme, màn hình nhỏ, secret</td><td>link hoặc file HTML</td></tr>
 <tr><td><code>toggle</code></td><td><span class="pill p-bad">chỉ bạn</span></td><td>xem và bật/tắt công tắc; việc tắt phải do bạn gõ <code>!</code></td><td>bảng trạng thái</td></tr>
 </table></div>
 <div class="tbl"><table>
@@ -544,7 +545,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 
 <!-- 12 -->
 <h2 id="enable"><span class="n">12</span>Cần bật và thiết lập gì</h2>
-<div class="note"><b>Không có skill nào phải bật riêng.</b> Cả 17 skill và 4 agent bật cùng plugin. Khác với sdlc-harness, Keel không có skill nào tắt sẵn. Mình đã thử thiết lập <code>skillOverrides</code> của Claude Code: nó <b>không</b> ẩn được từng skill của plugin, nên muốn bớt skill thì xoá thư mục skill trong repo Keel rồi phát hành bản mới, hoặc tắt cả plugin.</div>
+<div class="note"><b>Không có skill nào phải bật riêng.</b> Cả 18 skill và 4 agent bật cùng plugin. Khác với sdlc-harness, Keel không có skill nào tắt sẵn. Mình đã thử thiết lập <code>skillOverrides</code> của Claude Code: nó <b>không</b> ẩn được từng skill của plugin, nên muốn bớt skill thì xoá thư mục skill trong repo Keel rồi phát hành bản mới, hoặc tắt cả plugin.</div>
 <div class="grid2">
   <div class="card"><h3>Bắt buộc, một lần</h3>
     <ul class="check">
@@ -580,7 +581,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
   <li>Có mutant tương đương (đổi code mà không đổi hành vi). Mutant loại đó sống sót là bình thường.</li>
 </ul>
 
-<footer>Keel 1.2.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
+<footer>Keel 1.3.0 · repo <code>nguyenddung/keel-harness</code> (private) · hướng dẫn chi tiết: <code>docs/HUONG-DAN.md</code> · trang này: <code>docs/kien-truc.html</code></footer>
 </div>
 <script>
 (function () {

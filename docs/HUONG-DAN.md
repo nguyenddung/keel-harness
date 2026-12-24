@@ -2,7 +2,7 @@
 
 Tài liệu đầy đủ: cài đặt, từng skill, hook, cấu hình, CLI, audit log, các kịch bản làm việc thật và mẹo để khai thác hết sức mạnh của Keel.
 
-> Phiên bản: Keel 1.2.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
+> Phiên bản: Keel 1.3.0 · Claude Code ≥ 2.1 · Python ≥ 3.9 (chỉ thư viện chuẩn)
 
 ## Mục lục
 
@@ -77,7 +77,7 @@ claude plugin list                 # thấy keel@keel, enabled
 
 Mở một phiên mới trong một repo git (`cd ~/code/my-service && claude`), rồi:
 
-- gõ `/keel:` thì danh sách 17 skill hiện ra;
+- gõ `/keel:` thì danh sách 18 skill hiện ra;
 - hỏi Claude "Keel đang báo trạng thái gì?". Claude sẽ đọc được dòng `Keel harness is active…` và `Repo: … · branch: … · gate_mode: warn` mà hook đầu phiên đưa vào.
 
 Kiểm tra môi trường:
@@ -631,6 +631,16 @@ Thứ tự tìm: code của repo và **mã nguồn thư viện đúng phiên b�
 
 ```
 /keel:research httpx 0.28 xử lý timeout của stream thế nào?
+```
+
+### 4.16. `/keel:artifact`: trang HTML trên claude.ai
+
+Tạo, sửa và publish artifact: dashboard, landing page, công cụ nhỏ, trang giải thích. Claude lấy luật trang và hướng dẫn thiết kế từ server artifact, viết một file HTML, tự kiểm (theme sáng/tối, màn hình 360px, escape dữ liệu, không có secret) rồi publish. Trang mới chỉ mình bạn xem được cho tới khi bạn chia sẻ.
+
+**Kết quả:** link claude.ai. Phiên không có server artifact thì nhận file HTML trên máy.
+
+```
+/keel:artifact trang giải thích cơ chế retry cho team, có hình minh hoạ
 ```
 
 ---
@@ -1256,7 +1266,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
   .claude-plugin/marketplace.json     marketplace "keel"
   plugins/keel/
     .claude-plugin/plugin.json        tên, version
-    skills/<tên>/SKILL.md             17 skill
+    skills/<tên>/SKILL.md             18 skill
     agents/*.md                       4 subagent
     hooks/hooks.json                  đăng ký hook
     hooks/keel_hook.py                pre-bash | audit | session-start
@@ -1275,7 +1285,7 @@ Mỗi việc một worktree (`/keel:worktree`), mỗi worktree một phiên Clau
     scripts/statusline.py             thanh trạng thái
   output-styles/keel.md             output style keel
     templates/plan.md                 template plan
-    tests/test_keel.py                228 test
+    tests/test_keel.py                231 test
   docs/HUONG-DAN.md                   tài liệu này
 ```
 

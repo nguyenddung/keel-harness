@@ -97,6 +97,13 @@ Ba công cụ cho độ kỹ và tốc độ:
 - `keel mutate`: kiểm xem test có bắt được phiên bản sai của chính các dòng vừa sửa không.
 - `/keel:review`: mọi bug phải có một **test đỏ chứng minh** (agent `bug-prover`), nên không có báo động giả.
 
+**Mới ở 1.3.0 (`/keel:artifact`: tạo trang HTML đẹp):**
+- **`/keel:artifact`:** tạo, sửa và publish artifact trên claude.ai: dashboard, landing page, công cụ nhỏ, trang giải thích. Gọi bằng lệnh hoặc nói "tạo artifact", "làm trang". Skill lấy luật trang và hướng dẫn thiết kế trực tiếp từ server artifact, nên luôn theo bản mới nhất.
+- **Kiểm trước khi publish:** theme sáng/tối, màn hình 360px, host được phép, escape dữ liệu, không lộ secret, dữ liệu mẫu phải ghi là mẫu.
+- **Không có server artifact vẫn làm được:** skill kèm bản tóm tắt giới hạn của trang, khung HTML khởi đầu và nguyên tắc thiết kế; kết quả là một file HTML trên máy bạn.
+- **Thanh trạng thái powerline (tuỳ chọn):** đặt `"statusline": {"powerline": true}` trong `~/.config/keel/cli.json`. Terminal cần một Nerd Font; không bật thì giao diện giữ nguyên.
+- **keel-panel 1.1.2:** gõ `/taotrang` hoặc `/dashboard` để thấy gợi ý `/keel:artifact`.
+
 **Mới ở 1.2.0 (`keel run`: chạy plan dài không cần người trông):**
 - **`keel run <plan>`:** làm hết một plan đã duyệt theo kiến trúc harness mới của Anthropic. Mỗi task là một phiên Claude mới với context sạch. Task chỉ được tick khi lệnh `Verify:` của nó qua, và lệnh đó do Keel chạy, không phải do Claude báo. Xong task nào commit task đó.
 - **Evaluator riêng:** cuối plan, Keel chạy lại mọi lệnh kiểm và cả suite, rồi một phiên khác chỉ có quyền đọc chấm toàn bộ diff với thái độ nghi ngờ. Lỗi `blocker`/`major` được đưa sang một phiên sửa rồi chấm lại. Tiêu chí nào không ai kiểm được thì để trống và báo bạn.
@@ -240,6 +247,7 @@ Mở phiên mới, plan đang mở hiện ngay trên ô nhập, gọn trong **1 
 | `/sua` `/fix` | `/keel:fix` |
 | `/bangiao` `/handoff` | `/keel:handoff` |
 | `/timhieu` `/tracuu` | `/keel:research` |
+| `/taotrang` `/dashboard` | `/keel:artifact` |
 
 Lệnh Keel trong danh sách cũng có mô tả tiếng Việt ngắn. Cần Claude Code ≥ 2.1.287.
 
@@ -273,6 +281,7 @@ Skill bổ trợ:
 - **`/keel:handoff`**: ghi chú bàn giao để phiên khác làm tiếp.
 - **`/keel:retro`**: rút kinh nghiệm, đề xuất cải thiện môi trường.
 - **`/keel:research`**: tra cứu từ nguồn gốc và lưu ghi chú có trích dẫn.
+- **`/keel:artifact`**: tạo, sửa và publish trang HTML trên claude.ai (dashboard, landing page, công cụ nhỏ, trang giải thích).
 
 Các skill kỷ luật (`tdd`, `verify`, `debug`) được Claude tự gọi khi phù hợp. Những skill còn lại bạn gọi bằng `/keel:<tên>` hoặc nói bằng lời ("lên plan", "chạy test", "tạo MR"…).
 
@@ -389,7 +398,7 @@ Cấu trúc:
 .claude-plugin/marketplace.json
 plugins/keel/
   .claude-plugin/plugin.json
-  skills/<tên>/SKILL.md      17 skill
+  skills/<tên>/SKILL.md      18 skill
   agents/*.md                implementer, spec-reviewer, standards-reviewer, bug-prover
   hooks/hooks.json           đăng ký hook
   hooks/keel_hook.py         entry point: pre-bash | pre-edit | session-start | stop | audit

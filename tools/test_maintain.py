@@ -27,6 +27,7 @@ class MaintainTest(unittest.TestCase):
         for rel in ("README.md", "docs/HUONG-DAN.md", "docs/kien-truc.html", "plugins/keel/README.md"):
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / rel, self.root / rel)
+        self.skills = len(list((self.root / "plugins/keel/skills").glob("*/SKILL.md")))
         self.env = {**os.environ, **GIT_ENV, "KEEL_REPO_ROOT": str(self.root)}
         self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
@@ -59,13 +60,13 @@ class MaintainTest(unittest.TestCase):
     def test_doc_counts_drift_is_fixed(self):
         guide = self.root / "docs" / "HUONG-DAN.md"
         text = guide.read_text()
-        guide.write_text(text.replace("danh sách 17 skill", "danh sách 3 skill", 1))
+        guide.write_text(text.replace(f"danh sách {self.skills} skill", "danh sách 3 skill", 1))
         out = self.run_tool("--check")
         self.assertEqual(1, out.returncode)
-        self.assertIn("skills 3 → 17", out.stdout)
+        self.assertIn(f"skills 3 → {self.skills}", out.stdout)
         msg = Path(self.tmp.name) / "msg.txt"
         self.assertEqual(0, self.run_tool("--fix", "--message", str(msg)).returncode)
-        self.assertIn("danh sách 17 skill", guide.read_text())
+        self.assertIn(f"danh sách {self.skills} skill", guide.read_text())
         self.assertTrue(msg.read_text().startswith("chore(maintenance):"))
         self.assertEqual(0, self.run_tool("--check").returncode)
 
@@ -73,9 +74,9 @@ class MaintainTest(unittest.TestCase):
         (self.root / "plugins/keel/skills/extra").mkdir()
         (self.root / "plugins/keel/skills/extra/SKILL.md").write_text("---\nname: extra\n---\n")
         self.run_tool("--fix")
-        self.assertIn("danh sách 18 skill", (self.root / "docs/HUONG-DAN.md").read_text())
-        self.assertIn("<b>18</b><span>skill</span>", (self.root / "docs/kien-truc.html").read_text())
-        self.assertIn("It provides 18 skills", (self.root / "plugins/keel/README.md").read_text())
+        self.assertIn(f"danh sách {self.skills + 1} skill", (self.root / "docs/HUONG-DAN.md").read_text())
+        self.assertIn(f"<b>{self.skills + 1}</b><span>skill</span>", (self.root / "docs/kien-truc.html").read_text())
+        self.assertIn(f"It provides {self.skills + 1} skills", (self.root / "plugins/keel/README.md").read_text())
 
     def test_marketplace_version_follows_plugin_but_never_down(self):
         mk = self.root / ".claude-plugin" / "marketplace.json"
